@@ -181,6 +181,18 @@ public final class ShoppingFragment extends Fragment {
                 Toast.makeText(requireContext(), update.message, Toast.LENGTH_SHORT).show();
             });
     viewModel
+        .createResult()
+        .observe(
+            getViewLifecycleOwner(),
+            result -> {
+              if (result == null || !isAdded()) return;
+              Toast.makeText(
+                      requireContext(),
+                      result.success ? "Đã tạo danh sách mua sắm." : result.message,
+                      Toast.LENGTH_LONG)
+                  .show();
+            });
+    viewModel
         .shoppingState()
         .observe(
             getViewLifecycleOwner(),
@@ -227,8 +239,9 @@ public final class ShoppingFragment extends Fragment {
     ShoppingListItem item = viewModel.findItem(id);
     draftName = item == null ? "" : item.name;
     draftAmount = item == null ? "" : item.amount;
-    draftUnit = item == null ? "" : com.example.myapplication.domain.catalog.KitchenUnitCatalog.label(item.unit);
-    draftUnitId = item == null ? "" : item.unit;
+    String storedUnit = item == null ? "" : (item.unitId == null ? item.unit : item.unitId);
+    draftUnit = item == null ? "" : com.example.myapplication.domain.catalog.KitchenUnitCatalog.label(storedUnit);
+    draftUnitId = storedUnit;
     originalDraftUnit = draftUnit;
     draftCategory = item == null ? ShoppingCategoryCatalog.OTHER : item.category;
     formShowing = true;

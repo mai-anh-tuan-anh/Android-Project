@@ -16,10 +16,18 @@ public final class CookingLogEntry {
     public final String photoLocalPath;
     public final long createdAt;
     public final long updatedAt;
+    public final String sourceSessionId;
 
     public CookingLogEntry(String id, String recipeId, String title, String imageRes, long cookedAt, int servings,
                            Integer actualDurationMinutes, Integer rating, String adjustmentNote, String photoLocalPath,
                            long createdAt, long updatedAt) {
+        this(id, recipeId, title, imageRes, cookedAt, servings, actualDurationMinutes, rating,
+                adjustmentNote, photoLocalPath, createdAt, updatedAt, null);
+    }
+
+    public CookingLogEntry(String id, String recipeId, String title, String imageRes, long cookedAt, int servings,
+                           Integer actualDurationMinutes, Integer rating, String adjustmentNote, String photoLocalPath,
+                           long createdAt, long updatedAt, String sourceSessionId) {
         this.id = id;
         this.recipeId = recipeId;
         this.title = title;
@@ -32,5 +40,6 @@ public final class CookingLogEntry {
         this.photoLocalPath = photoLocalPath;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+        this.sourceSessionId = sourceSessionId;
     }
 }

@@ -22,7 +22,7 @@ import java.util.Set;
 /** Local storage for personal recipes, meal plans, and shopping lists (modules 5–7). */
 public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "bep_nha_personal.db";
-    private static final int DB_VERSION = 10;
+    private static final int DB_VERSION = 12;
     private static final long HISTORY_RETENTION_MS = 3L * 24 * 60 * 60 * 1000;
     private final boolean debugBuild;
 
@@ -74,6 +74,17 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE PantryItem ADD COLUMN purchaseDate TEXT");
         }
         if (oldVersion >= 8 && oldVersion < 10) migratePantryWithoutManualStockStatus(db);
+        if (oldVersion >= 4 && oldVersion < 11) {
+            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN unitId TEXT");
+            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN amountNumerator TEXT");
+            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN amountDenominator TEXT");
+            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN itemOrigin TEXT NOT NULL DEFAULT 'MANUAL'");
+        }
+        if (oldVersion >= 8 && oldVersion < 12) {
+            db.execSQL("ALTER TABLE CookingLog ADD COLUMN sourceSessionId TEXT");
+            db.execSQL("CREATE UNIQUE INDEX CookingLog_source_session_idx ON CookingLog(sourceSessionId) " +
+                    "WHERE sourceSessionId IS NOT NULL");
+        }
     }
 
     private static void createOfflinePersonalFeatureTables(SQLiteDatabase db) {
@@ -85,7 +96,8 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
                 "imageRes TEXT NOT NULL, cookedAt INTEGER NOT NULL, servings INTEGER NOT NULL " +
                 "CHECK(servings BETWEEN 1 AND 999), actualDurationMinutes INTEGER, rating INTEGER " +
                 "CHECK(rating IS NULL OR rating BETWEEN 1 AND 5), adjustmentNote TEXT NOT NULL DEFAULT '', " +
-                "photoLocalPath TEXT NOT NULL DEFAULT '', createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)");
+                "photoLocalPath TEXT NOT NULL DEFAULT '', sourceSessionId TEXT UNIQUE, " +
+                "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX CookingLog_recipe_date_idx ON CookingLog(recipeId,cookedAt DESC)");
     }
 
@@ -107,6 +119,7 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         db.execSQL("INSERT OR IGNORE INTO ShoppingList(listId,updatedAt) VALUES(1,0)");
         db.execSQL("CREATE TABLE ShoppingListItem (itemId TEXT PRIMARY KEY, listId INTEGER NOT NULL DEFAULT 1, " +
                 "ingredientId TEXT, name TEXT NOT NULL, amount TEXT NOT NULL, unit TEXT NOT NULL, " +
+                "unitId TEXT, amountNumerator TEXT, amountDenominator TEXT, itemOrigin TEXT NOT NULL DEFAULT 'MANUAL', " +
                 "category TEXT NOT NULL DEFAULT 'Khác', " +
                 "status TEXT NOT NULL CHECK(status IN ('NEED_TO_BUY','AVAILABLE')), " +
                 "position INTEGER NOT NULL, updatedAt INTEGER NOT NULL, " +
@@ -431,10 +444,12 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     public List<ShoppingListItem> getShoppingItems() {
         List<ShoppingListItem> items = new ArrayList<>();
         try (Cursor cursor = getReadableDatabase().rawQuery(
-                "SELECT itemId,name,amount,unit,status,category FROM ShoppingListItem WHERE listId=1 ORDER BY position,rowid", null)) {
+                "SELECT itemId,name,amount,unit,status,category,ingredientId,unitId,amountNumerator,amountDenominator,itemOrigin " +
+                        "FROM ShoppingListItem WHERE listId=1 ORDER BY position,rowid", null)) {
             while (cursor.moveToNext()) {
                 items.add(new ShoppingListItem(cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                        cursor.getString(3), cursor.getString(4), cursor.getString(5)));
+                        cursor.getString(3), cursor.getString(4), cursor.getString(5), cursor.getString(6),
+                        cursor.getString(7), cursor.getString(8), cursor.getString(9), cursor.getString(10)));
             }
         }
         return items;
@@ -457,6 +472,7 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         values.put("amount", amount.trim());
         values.put("unit", unit.trim().replaceAll("\\s+", " "));
         values.put("category", category.trim());
+        values.put("itemOrigin", ShoppingListItem.ORIGIN_MANUAL);
         values.put("status", status);
         values.put("updatedAt", System.currentTimeMillis());
         if (itemId == null) {
@@ -503,6 +519,59 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         db.delete("ShoppingListItem", "listId=1", null);
         updateShoppingListTimestamp(db);
+    }
+
+    public void replaceShoppingItemsFromMealPlan(List<ShoppingListItem> items, String planSnapshot) {
+        replaceShoppingItemsFromMealPlan(items, planSnapshot, false);
+    }
+
+    public void replaceShoppingItemsFromMealPlan(List<ShoppingListItem> items, String planSnapshot,
+                                                 boolean preserveManualItems) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("ShoppingListItem", preserveManualItems
+                    ? "listId=1 AND itemOrigin='RECIPE'" : "listId=1", null);
+            int position = 0;
+            if (preserveManualItems) {
+                try (Cursor cursor = db.rawQuery("SELECT COALESCE(MAX(position),-1)+1 FROM ShoppingListItem WHERE listId=1", null)) {
+                    position = cursor.moveToFirst() ? cursor.getInt(0) : 0;
+                }
+            }
+            for (ShoppingListItem item : items) {
+                if (item.ingredientId == null || item.ingredientId.trim().isEmpty()
+                        || (item.amountNumerator != null && (item.unitId == null || item.unitId.trim().isEmpty()))
+                        || (item.amountNumerator != null && (item.amountDenominator == null
+                        || item.amountDenominator.trim().isEmpty()))) {
+                    throw new IllegalArgumentException("recipe shopping items need canonical ingredient and quantity IDs");
+                }
+                ContentValues values = new ContentValues();
+                values.put("itemId", item.id);
+                values.put("listId", 1);
+                values.put("ingredientId", item.ingredientId);
+                values.put("name", item.name);
+                values.put("amount", item.amount);
+                values.put("unit", item.unit);
+                values.put("unitId", item.unitId);
+                if (item.amountNumerator == null) values.putNull("amountNumerator");
+                else values.put("amountNumerator", item.amountNumerator);
+                if (item.amountDenominator == null) values.putNull("amountDenominator");
+                else values.put("amountDenominator", item.amountDenominator);
+                values.put("itemOrigin", ShoppingListItem.ORIGIN_RECIPE);
+                values.put("category", item.category);
+                values.put("status", item.status);
+                values.put("position", position++);
+                values.put("updatedAt", System.currentTimeMillis());
+                db.insertOrThrow("ShoppingListItem", null, values);
+            }
+            ContentValues list = new ContentValues();
+            list.put("updatedAt", System.currentTimeMillis());
+            list.put("planSnapshot", planSnapshot == null ? "" : planSnapshot);
+            db.update("ShoppingList", list, "listId=1", null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public String getShoppingPlanSnapshot() {
@@ -599,7 +668,7 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         if (recipeId == null) return logs;
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT logId,recipeId,title,imageRes,cookedAt,servings,actualDurationMinutes,rating," +
-                        "adjustmentNote,photoLocalPath,createdAt,updatedAt FROM CookingLog " +
+                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog " +
                         "WHERE recipeId=? ORDER BY cookedAt DESC,createdAt DESC", new String[]{recipeId})) {
             while (cursor.moveToNext()) logs.add(readCookingLog(cursor));
         }
@@ -610,7 +679,7 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         List<CookingLogEntry> logs = new ArrayList<>();
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT logId,recipeId,title,imageRes,cookedAt,servings,actualDurationMinutes,rating," +
-                        "adjustmentNote,photoLocalPath,createdAt,updatedAt FROM CookingLog " +
+                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog " +
                         "ORDER BY cookedAt DESC,createdAt DESC", null)) {
             while (cursor.moveToNext()) logs.add(readCookingLog(cursor));
         }
@@ -621,7 +690,7 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         if (logId == null) return null;
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT logId,recipeId,title,imageRes,cookedAt,servings,actualDurationMinutes,rating," +
-                        "adjustmentNote,photoLocalPath,createdAt,updatedAt FROM CookingLog WHERE logId=?",
+                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog WHERE logId=?",
                 new String[]{logId})) {
             return cursor.moveToFirst() ? readCookingLog(cursor) : null;
         }
@@ -631,14 +700,23 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         return new CookingLogEntry(cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3),
                 cursor.getLong(4), cursor.getInt(5), cursor.isNull(6) ? null : cursor.getInt(6),
                 cursor.isNull(7) ? null : cursor.getInt(7), cursor.getString(8), cursor.getString(9),
-                cursor.getLong(10), cursor.getLong(11));
+                cursor.getLong(10), cursor.getLong(11), cursor.isNull(12) ? null : cursor.getString(12));
     }
 
     public boolean saveCookingLog(String logId, Recipe recipe, long cookedAt, int servings,
                            Integer actualDurationMinutes, Integer rating, String adjustmentNote, String photoLocalPath) {
+        return saveCookingLog(logId, recipe, cookedAt, servings, actualDurationMinutes, rating,
+                adjustmentNote, photoLocalPath, null);
+    }
+
+    public boolean saveCookingLog(String logId, Recipe recipe, long cookedAt, int servings,
+                           Integer actualDurationMinutes, Integer rating, String adjustmentNote,
+                           String photoLocalPath, String sourceSessionId) {
         if (recipe == null || recipe.id == null || recipe.id.trim().isEmpty()) return false;
         if (servings < 1 || servings > 999 || (actualDurationMinutes != null && actualDurationMinutes < 1)
                 || (rating != null && (rating < 1 || rating > 5))) return false;
+        CookingLogEntry sessionLog = sourceSessionId == null ? null : getCookingLogBySession(sourceSessionId);
+        if (logId == null && sessionLog != null) logId = sessionLog.id;
         String id = logId == null ? java.util.UUID.randomUUID().toString() : logId;
         long now = System.currentTimeMillis();
         ContentValues values = new ContentValues();
@@ -653,15 +731,29 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         if (rating == null) values.putNull("rating"); else values.put("rating", rating);
         values.put("adjustmentNote", cleanDisplayValue(adjustmentNote));
         values.put("photoLocalPath", photoLocalPath == null ? "" : photoLocalPath);
+        if (sourceSessionId != null) values.put("sourceSessionId", sourceSessionId);
+        else if (logId == null) values.putNull("sourceSessionId");
         if (logId == null) values.put("createdAt", now);
         else {
             CookingLogEntry existing = getCookingLog(logId);
             if (existing == null) return false;
             values.put("createdAt", existing.createdAt);
+            if (sourceSessionId == null && existing.sourceSessionId != null)
+                values.put("sourceSessionId", existing.sourceSessionId);
         }
         values.put("updatedAt", now);
         getWritableDatabase().insertWithOnConflict("CookingLog", null, values, SQLiteDatabase.CONFLICT_REPLACE);
         return true;
+    }
+
+    private CookingLogEntry getCookingLogBySession(String sessionId) {
+        if (sessionId == null) return null;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT logId,recipeId,title,imageRes,cookedAt,servings,actualDurationMinutes,rating," +
+                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId " +
+                        "FROM CookingLog WHERE sourceSessionId=?", new String[]{sessionId})) {
+            return cursor.moveToFirst() ? readCookingLog(cursor) : null;
+        }
     }
 
     public boolean deleteCookingLog(String logId) {

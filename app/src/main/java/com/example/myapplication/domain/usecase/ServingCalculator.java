@@ -103,6 +103,18 @@ public final class ServingCalculator {
             return new ExactAmount(ingredientId, unitId, amount, BigInteger.ONE);
         }
 
+        public static ExactAmount ofFraction(String ingredientId, String unitId,
+                                             String numerator, String denominator) {
+            if (ingredientId == null || ingredientId.trim().isEmpty()
+                    || !KitchenUnitCatalog.isKnownUnitId(unitId))
+                throw new IllegalArgumentException("fraction requires a canonical ingredient and unit ID");
+            BigDecimal value = new BigDecimal(numerator);
+            BigInteger divisor = new BigInteger(denominator);
+            if (value.signum() < 0 || divisor.signum() <= 0)
+                throw new IllegalArgumentException("fraction must be non-negative with a positive denominator");
+            return new ExactAmount(ingredientId, unitId, value, divisor);
+        }
+
         public ExactAmount convertTo(String targetUnitId) {
             if (unitId.equals(targetUnitId)) return this;
             if (!KitchenUnitCatalog.isKnownUnitId(targetUnitId)

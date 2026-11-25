@@ -88,6 +88,14 @@ public final class LocalPersonalDataRepository implements PersonalDataRepository
     @Override
     public void clearShoppingItems() { database.clearShoppingItems(); }
     @Override
+    public void replaceShoppingItemsFromMealPlan(List<ShoppingListItem> items, String planSnapshot) {
+        database.replaceShoppingItemsFromMealPlan(items, planSnapshot, false);
+    }
+    @Override
+    public void updateRecipeShoppingItemsFromMealPlan(List<ShoppingListItem> items, String planSnapshot) {
+        database.replaceShoppingItemsFromMealPlan(items, planSnapshot, true);
+    }
+    @Override
     public String getShoppingPlanSnapshot() { return database.getShoppingPlanSnapshot(); }
     @Override
     public void saveShoppingPlanSnapshot(String snapshot) { database.saveShoppingPlanSnapshot(snapshot); }
@@ -114,6 +122,13 @@ public final class LocalPersonalDataRepository implements PersonalDataRepository
     public boolean saveCookingLog(String id, Recipe recipe, long cookedAt, int servings,
                            Integer duration, Integer rating, String adjustment, String photoPath) {
         return database.saveCookingLog(id, recipe, cookedAt, servings, duration, rating, adjustment, photoPath);
+    }
+    @Override
+    public boolean saveCookingLogFromSession(Recipe recipe, long cookedAt, int servings,
+                           Integer duration, Integer rating, String adjustment, String photoPath,
+                           String sourceSessionId) {
+        return database.saveCookingLog(null, recipe, cookedAt, servings, duration, rating,
+                adjustment, photoPath, sourceSessionId);
     }
     @Override
     public boolean deleteCookingLog(String id) { return database.deleteCookingLog(id); }

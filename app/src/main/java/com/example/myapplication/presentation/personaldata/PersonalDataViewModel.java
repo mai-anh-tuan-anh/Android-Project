@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel;
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.model.RecipeCollection;
 import com.example.myapplication.domain.repository.PersonalDataRepository;
+import com.example.myapplication.domain.repository.RecipeCatalogRepository;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executor;
 /** Asynchronous local state and actions for module 5. */
 public final class PersonalDataViewModel extends ViewModel {
     private final PersonalDataRepository repository;
+    private final RecipeCatalogRepository catalogRepository;
     private final Executor ioExecutor;
     private final MutableLiveData<PersonalDataState> personalDataState = new MutableLiveData<>(
             new PersonalDataState(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
@@ -36,13 +38,20 @@ public final class PersonalDataViewModel extends ViewModel {
     private List<RecipeCollection> collections = new ArrayList<>();
     private Map<Long, List<Recipe>> collectionRecipes = new HashMap<>();
     private Map<String, String> notes = new HashMap<>();
+    private Map<String, Recipe> catalogRecipes = new HashMap<>();
     private String collectionNameDraft = "";
     private boolean collectionSubmitAttempted;
     private boolean loaded;
 
-    public PersonalDataViewModel(PersonalDataRepository repository, Executor ioExecutor) {
+    public PersonalDataViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
+                                 Executor ioExecutor) {
         this.repository = repository;
+        this.catalogRepository = catalogRepository;
         this.ioExecutor = ioExecutor;
+    }
+
+    public PersonalDataViewModel(PersonalDataRepository repository, Executor ioExecutor) {
+        this(repository, null, ioExecutor);
     }
 
     public LiveData<PersonalDataState> personalDataState() { return personalDataState; }
@@ -80,11 +89,16 @@ public final class PersonalDataViewModel extends ViewModel {
             }
             Map<String, String> loadedNotes = new HashMap<>(notes);
             for (Recipe recipe : knownRecipes) loadedNotes.put(recipe.id, repository.getNote(recipe.id));
+            Map<String, Recipe> loadedCatalog = new HashMap<>();
+            if (catalogRepository != null) {
+                for (Recipe recipe : catalogRepository.readCatalog().recipes) loadedCatalog.put(recipe.id, recipe);
+            }
             favorites = new ArrayList<>(loadedFavorites);
             history = new ArrayList<>(loadedHistory);
             collections = new ArrayList<>(loadedCollections);
             collectionRecipes = loadedCollectionRecipes;
             notes = loadedNotes;
+            catalogRecipes = loadedCatalog;
             favoriteIds.clear();
             for (Recipe recipe : favorites) favoriteIds.add(recipe.id);
             loaded = true;
@@ -137,6 +151,9 @@ public final class PersonalDataViewModel extends ViewModel {
         }
         return null;
     }
+
+    /** Returns only a locally cached, currently available catalog recipe; performs no main-thread I/O. */
+    public Recipe findCatalogRecipe(String id) { return catalogRecipes.get(id); }
 
     public void recordViewedRecipe(Recipe recipe) {
         if (recipe == null) return;

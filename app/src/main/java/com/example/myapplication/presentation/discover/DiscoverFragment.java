@@ -66,7 +66,7 @@ public final class DiscoverFragment extends Fragment {
 
         void onDiscoverOpenSavedNote(String recipeId);
 
-        void onDiscoverOpenMealPlanPicker(Recipe recipe);
+        void onDiscoverOpenMealPlanPicker(String recipeId, int servings);
 
         void onDiscoverStartCooking(String canonicalRecipeId, int servings);
 
@@ -399,7 +399,9 @@ public final class DiscoverFragment extends Fragment {
                             else personalDataViewModel.addFavorite(recipe);
                             render();
                         }
-                        @Override public void openMealPlan() { host.onDiscoverOpenMealPlanPicker(preview); }
+                        @Override public void openMealPlan(String recipeId, int servings) {
+                            host.onDiscoverOpenMealPlanPicker(recipeId, servings);
+                        }
                         @Override public void startCooking(String canonicalRecipeId, int servings) {
                             if (catalogDetailView == null || recipeDetailViewModel == null) return;
                             RecipeDetailViewModel.State current = recipeDetailViewModel.state().getValue();
@@ -1711,7 +1713,7 @@ public final class DiscoverFragment extends Fragment {
         addPlanBtn.setBackground(roundRect(GREEN, GREEN, 14));
         addPlanBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
         addPlanBtn.setOnClickListener(v -> {
-            host.onDiscoverOpenMealPlanPicker(recipe);
+            host.onDiscoverOpenMealPlanPicker(recipe.id, 1);
         });
         actionRow.addView(addPlanBtn, new LinearLayout.LayoutParams(0, -2, 1));
 

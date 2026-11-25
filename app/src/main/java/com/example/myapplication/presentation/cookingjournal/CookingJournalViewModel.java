@@ -180,6 +180,27 @@ public final class CookingJournalViewModel extends ViewModel {
         return true;
     }
 
+    public boolean saveFromSession(Recipe recipe, long cookedAt, int servings, Integer duration,
+                                   Integer rating, String adjustment, String photoPath,
+                                   String sourceSessionId) {
+        if (recipe == null || cookedAt <= 0 || servings < 1 || servings > 999
+                || (duration != null && duration < 1) || (rating != null && (rating < 1 || rating > 5))
+                || sourceSessionId == null || sourceSessionId.trim().isEmpty())
+            return false;
+        journalState.setValue(new JournalState(logs, true, null));
+        ioExecutor.execute(() -> {
+            try {
+                boolean saved = repository.saveCookingLogFromSession(recipe, cookedAt, servings,
+                        duration, rating, adjustment, photoPath, sourceSessionId);
+                loadLogs(new MutationResult(MutationResult.SAVE, saved,
+                        saved ? null : "Không thể lưu lần nấu.", null));
+            } catch (RuntimeException error) {
+                mutationResult.postValue(new MutationResult(MutationResult.SAVE, false, errorMessage(error), null));
+            }
+        });
+        return true;
+    }
+
     public void delete(String id) {
         if (id == null) return;
         List<CookingLogEntry> previous = new ArrayList<>(logs);

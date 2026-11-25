@@ -66,6 +66,8 @@ public final class MealPlanFragment extends Fragment {
     void onMealPlanBackFromPicker();
 
     void onMealPlanSelectionSaved();
+
+    void onMealPlanStartCooking(String recipeId, int servings);
   }
 
   private MealPlanViewModel viewModel;
@@ -298,12 +300,10 @@ public final class MealPlanFragment extends Fragment {
       LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(49));
       cp.topMargin = dp(10);
       page.addView(cook, cp);
-      cook.setOnClickListener(v ->
-          Toast.makeText(
-                  requireContext(),
-                  "Màn Nấu từng bước sẽ được kết nối khi hoàn thành module 4.",
-                  Toast.LENGTH_SHORT)
-              .show());
+      cook.setOnClickListener(v -> {
+        PlannedRecipe first = viewModel.getMealPlanRecipes().get(0);
+        host.onMealPlanStartCooking(first.recipe.id, first.servings);
+      });
     }
     root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
     addBottomNavigation();
@@ -587,6 +587,10 @@ public final class MealPlanFragment extends Fragment {
   }
 
   private void savePickerSelection() {
+    if (!viewModel.canSavePicker()) {
+      Toast.makeText(requireContext(), "Đang tải kế hoạch, vui lòng thử lại.", Toast.LENGTH_SHORT).show();
+      return;
+    }
     if (!viewModel.saveSelection(
         viewModel.getAllSelectableRecipes(PreviewRecipeCatalog.designRecipes()))) {
       Toast.makeText(requireContext(), "Chọn ít nhất một món.", Toast.LENGTH_SHORT).show();

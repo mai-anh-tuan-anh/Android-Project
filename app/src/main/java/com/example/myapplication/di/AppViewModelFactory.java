@@ -37,13 +37,16 @@ public final class AppViewModelFactory implements ViewModelProvider.Factory {
     @SuppressWarnings("unchecked")
     public <T extends ViewModel> T create(@NonNull Class<T> modelClass) {
         if (modelClass == PersonalDataViewModel.class) {
-            return (T) new PersonalDataViewModel(appContainer.personalDataRepository, appContainer.ioExecutor);
+            return (T) new PersonalDataViewModel(appContainer.personalDataRepository,
+                    appContainer.recipeCatalogRepository, appContainer.ioExecutor);
         }
         if (modelClass == MealPlanViewModel.class) {
-            return (T) new MealPlanViewModel(appContainer.personalDataRepository, appContainer.ioExecutor);
+            return (T) new MealPlanViewModel(appContainer.personalDataRepository,
+                    appContainer.recipeCatalogRepository, appContainer.ioExecutor);
         }
         if (modelClass == ShoppingViewModel.class) {
-            return (T) new ShoppingViewModel(appContainer.personalDataRepository, appContainer.ioExecutor);
+            return (T) new ShoppingViewModel(appContainer.personalDataRepository,
+                    appContainer.recipeCatalogRepository, appContainer.ioExecutor);
         }
         if (modelClass == PantryViewModel.class) {
             return (T) new PantryViewModel(appContainer.personalDataRepository, appContainer.ioExecutor);

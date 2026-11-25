@@ -101,6 +101,7 @@ public final class CookingJournalFragment extends Fragment {
   private String adjustment = "";
   private String photoPath = "";
   private String originalPhotoPath = "";
+  private String sourceSessionId;
   private boolean formInitialized;
   private String search = "";
   private long fromDate;
@@ -149,6 +150,20 @@ public final class CookingJournalFragment extends Fragment {
     openForm(logId, recipeId);
   }
 
+  public void openLogFormFromSession(String recipeId, String sessionId, long endedAt,
+                                     int sessionServings, int actualDurationMinutes) {
+    openForm(null, recipeId);
+    sourceSessionId = sessionId;
+    cookedAt = endedAt;
+    servings = Math.max(1, Math.min(999, sessionServings));
+    duration = actualDurationMinutes > 0 ? String.valueOf(actualDurationMinutes) : "";
+    rating = null;
+    adjustment = "";
+    photoPath = "";
+    originalPhotoPath = "";
+    render();
+  }
+
   public void handleBackPressed() {
     if (FORM.equals(screen)) {
       discardDraftPhoto();
@@ -190,6 +205,7 @@ public final class CookingJournalFragment extends Fragment {
       adjustment = state.getString(STATE_ADJUSTMENT, "");
       photoPath = state.getString(STATE_PHOTO, "");
       originalPhotoPath = state.getString(STATE_ORIGINAL_PHOTO, "");
+      sourceSessionId = state.getString("journal.fragment.sourceSessionId");
       formInitialized = state.getBoolean("journal.fragment.formInitialized", false);
       search = state.getString(STATE_SEARCH, "");
       fromDate = state.getLong(STATE_FROM_DATE, 0);
@@ -221,6 +237,7 @@ public final class CookingJournalFragment extends Fragment {
     out.putString(STATE_ADJUSTMENT, adjustment);
     out.putString(STATE_PHOTO, photoPath);
     out.putString(STATE_ORIGINAL_PHOTO, originalPhotoPath);
+    out.putString("journal.fragment.sourceSessionId", sourceSessionId);
     out.putBoolean("journal.fragment.formInitialized", FORM.equals(screen));
     out.putString(STATE_SEARCH, search);
     out.putLong(STATE_FROM_DATE, fromDate);
@@ -566,6 +583,7 @@ public final class CookingJournalFragment extends Fragment {
       adjustment = "";
       photoPath = "";
       originalPhotoPath = "";
+      sourceSessionId = null;
     } else {
       recipeId = log.recipeId;
       cookedAt = log.cookedAt;
@@ -575,6 +593,7 @@ public final class CookingJournalFragment extends Fragment {
       adjustment = log.adjustmentNote;
       photoPath = log.photoLocalPath;
       originalPhotoPath = log.photoLocalPath;
+      sourceSessionId = log.sourceSessionId;
     }
     screen = FORM;
     formInitialized = true;
@@ -598,15 +617,12 @@ public final class CookingJournalFragment extends Fragment {
         toast("Thời gian phải là số phút lớn hơn 0.");
         return;
       }
-    if (!viewModel.save(
-        editingLogId,
-        resolveRecipe(recipeId),
-        cookedAt,
-        servings,
-        minutes,
-        rating,
-        adjustment,
-        photoPath)) toast("Không thể lưu lần nấu. Vui lòng kiểm tra thông tin.");
+    boolean accepted = sourceSessionId != null
+        ? viewModel.saveFromSession(resolveRecipe(recipeId), cookedAt, servings, minutes,
+            rating, adjustment, photoPath, sourceSessionId)
+        : viewModel.save(editingLogId, resolveRecipe(recipeId), cookedAt, servings, minutes,
+            rating, adjustment, photoPath);
+    if (!accepted) toast("Không thể lưu lần nấu. Vui lòng kiểm tra thông tin.");
   }
 
   private void confirmDelete(CookingLogEntry log) {

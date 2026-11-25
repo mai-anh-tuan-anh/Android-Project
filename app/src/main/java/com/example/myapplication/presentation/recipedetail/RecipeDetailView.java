@@ -40,7 +40,7 @@ public final class RecipeDetailView extends FrameLayout {
         void openNote();
         void openSavedNote();
         void toggleFavorite();
-        void openMealPlan();
+        void openMealPlan(String recipeId, int servings);
         void startCooking(String canonicalId, int servings);
     }
 
@@ -250,8 +250,9 @@ public final class RecipeDetailView extends FrameLayout {
         footer.setPadding(dp(24), dp(6), dp(24), dp(12));
         TextView cook = button("Bắt đầu nấu", WHITE, GREEN, GREEN, () -> model.startCooking(actions::startCooking));
         cook.setEnabled(state.recipe.details != null && !state.recipe.details.steps.isEmpty());
-        if (!onlyCook && legacySource != null) {
-            TextView plan = button("Thêm vào Nấu hôm nay", GREEN, PALE, PALE, actions::openMealPlan);
+        if (!onlyCook) {
+            TextView plan = button("Thêm vào Nấu hôm nay", GREEN, PALE, PALE,
+                    () -> actions.openMealPlan(state.recipe.id, state.servings));
             LinearLayout.LayoutParams planLayout = new LinearLayout.LayoutParams(0, -1, 1.15f);
             planLayout.setMarginEnd(dp(9));
             footer.addView(plan, planLayout);

@@ -37,6 +37,12 @@ public interface PersonalDataRepository {
     void setShoppingItemStatus(String id, String status);
     void deleteShoppingItem(String id);
     void clearShoppingItems();
+    default void replaceShoppingItemsFromMealPlan(List<ShoppingListItem> items, String planSnapshot) {
+        throw new UnsupportedOperationException("atomic shopping-list replacement is not available");
+    }
+    default void updateRecipeShoppingItemsFromMealPlan(List<ShoppingListItem> items, String planSnapshot) {
+        replaceShoppingItemsFromMealPlan(items, planSnapshot);
+    }
     String getShoppingPlanSnapshot();
     void saveShoppingPlanSnapshot(String snapshot);
     List<PantryIngredient> getPantryItems();
@@ -50,6 +56,11 @@ public interface PersonalDataRepository {
     CookingLogEntry getCookingLog(String id);
     boolean saveCookingLog(String id, Recipe recipe, long cookedAt, int servings,
                            Integer duration, Integer rating, String adjustment, String photoPath);
+    default boolean saveCookingLogFromSession(Recipe recipe, long cookedAt, int servings,
+                           Integer duration, Integer rating, String adjustment, String photoPath,
+                           String sourceSessionId) {
+        return saveCookingLog(null, recipe, cookedAt, servings, duration, rating, adjustment, photoPath);
+    }
     boolean deleteCookingLog(String id);
     PhotoSaveResult saveCookingLogPhoto(String uriString);
     File getCookingLogPhoto(String filename);

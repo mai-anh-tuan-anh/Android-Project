@@ -32,8 +32,12 @@ import com.example.myapplication.BepNhaApplication;
 import com.example.myapplication.R;
 import com.example.myapplication.di.AppViewModelFactory;
 import com.example.myapplication.domain.model.Recipe;
+import com.example.myapplication.domain.model.RecipeIngredient;
+import com.example.myapplication.domain.model.CookingStep;
 import com.example.myapplication.domain.model.RecipeCollection;
 import com.example.myapplication.domain.catalog.PreviewRecipeCatalog;
+import com.example.myapplication.domain.catalog.KitchenUnitCatalog;
+import com.example.myapplication.domain.usecase.ServingCalculator;
 import com.example.myapplication.domain.model.CookingLogEntry;
 import com.example.myapplication.presentation.cookingjournal.CookingJournalViewModel;
 import java.text.Normalizer;
@@ -42,6 +46,7 @@ import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.math.RoundingMode;
 import java.util.function.Consumer;
 
 /** Owns Module 5 library, favorites, collection list/detail, and collection form screens. */
@@ -84,6 +89,8 @@ public final class PersonalDataFragment extends Fragment {
     void onPersonalOpenRecipe(Recipe recipe);
 
     Recipe onPersonalResolveRecipe(String recipeId);
+
+    Recipe onPersonalResolveCatalogRecipe(String recipeId);
 
     void onPersonalOpenRecipeLogs(String recipeId);
 
@@ -567,6 +574,7 @@ public final class PersonalDataFragment extends Fragment {
     Recipe recipe = host.onPersonalResolveRecipe(noteRecipeId);
     if (recipe == null) recipe = new Recipe(noteRecipeId, "Công thức đã lưu", "", "", "");
     final Recipe selectedRecipe = recipe;
+    final Recipe catalogRecipe = host.onPersonalResolveCatalogRecipe(noteRecipeId);
     LinearLayout page = vertical();
     page.setPadding(dp(24), dp(8), dp(24), dp(12));
     ScrollView scroll = new ScrollView(requireContext());
@@ -589,6 +597,8 @@ public final class PersonalDataFragment extends Fragment {
     LinearLayout.LayoutParams recipeParams = new LinearLayout.LayoutParams(-1, dp(64));
     recipeParams.topMargin = dp(30);
     content.addView(recipeRow, recipeParams);
+
+    if (catalogRecipe != null && catalogRecipe.details != null) addCatalogRecipeContent(content, catalogRecipe);
 
     addText(content, "Ghi chú sau khi nấu", 13, TEXT, true, 0, 48, 0, 16);
     noteInput = new EditText(requireContext());
@@ -630,6 +640,67 @@ public final class PersonalDataFragment extends Fragment {
       if (imm != null) imm.hideSoftInputFromWindow(noteInput.getWindowToken(), 0);
     });
     root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
+  }
+
+  private void addCatalogRecipeContent(LinearLayout parent, Recipe recipe) {
+    Recipe.Details details = recipe.details;
+    if (details == null) return;
+
+    if (!details.ingredientLines.isEmpty()) {
+      addText(parent, "Nguyên liệu · " + details.baseServings + " người", 18, TEXT, true,
+          0, 24, 0, 10);
+      LinearLayout ingredients = vertical();
+      ingredients.setPadding(dp(14), dp(6), dp(14), dp(6));
+      ingredients.setBackground(roundRect(WHITE, BORDER, 14));
+      List<ServingCalculator.ScaledIngredient> scaled = details.hasIngredientsForServingAdjustment()
+          ? ServingCalculator.calculate(recipe, details.baseServings).ingredients
+          : java.util.Collections.emptyList();
+      for (int index = 0; index < details.ingredientLines.size(); index++) {
+        RecipeIngredient line = details.ingredientLines.get(index);
+        String name = index < recipe.ingredients.size() ? recipe.ingredients.get(index) : line.ingredientId;
+        String amount;
+        if (index < scaled.size()) {
+          amount = scaled.get(index).formatForDisplay(RoundingMode.HALF_UP, Locale.forLanguageTag("vi-VN"));
+        } else if (line.amountDecimal != null) {
+          amount = line.amountDecimal + (line.unitId == null ? "" : " " + KitchenUnitCatalog.label(line.unitId));
+        } else {
+          amount = line.qualitativeNote == null ? "" : line.qualitativeNote;
+        }
+        LinearLayout row = new LinearLayout(requireContext());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(9), 0, dp(9));
+        TextView ingredientName = text(name, 14, TEXT, false);
+        row.addView(ingredientName, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!amount.isEmpty()) row.addView(text(amount, 14, MUTED, false));
+        ingredients.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        if (index + 1 < details.ingredientLines.size()) {
+          View divider = new View(requireContext());
+          divider.setBackgroundColor(BORDER);
+          ingredients.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        }
+      }
+      parent.addView(ingredients, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    if (!details.steps.isEmpty()) {
+      addText(parent, "Cách nấu", 18, TEXT, true, 0, 24, 0, 10);
+      for (int index = 0; index < details.steps.size(); index++) {
+        CookingStep step = details.steps.get(index);
+        LinearLayout card = vertical();
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(roundRect(WHITE, BORDER, 14));
+        TextView stepTitle = text("Bước " + (index + 1) + " · " + step.title, 14, TEXT, true);
+        card.addView(stepTitle, new LinearLayout.LayoutParams(-1, -2));
+        TextView instruction = text(step.instruction, 14, MUTED, false);
+        instruction.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams instructionParams = new LinearLayout.LayoutParams(-1, -2);
+        instructionParams.topMargin = dp(6);
+        card.addView(instruction, instructionParams);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        if (index > 0) cardParams.topMargin = dp(8);
+        parent.addView(card, cardParams);
+      }
+    }
   }
 
   private FrameLayout favoriteToggleButton(Recipe recipe) {

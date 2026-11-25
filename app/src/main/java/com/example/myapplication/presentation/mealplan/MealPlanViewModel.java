@@ -7,6 +7,8 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import com.example.myapplication.domain.model.*;
 import com.example.myapplication.domain.repository.PersonalDataRepository;
+import com.example.myapplication.domain.repository.RecipeCatalogRepository;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,25 +28,39 @@ public final class MealPlanViewModel extends ViewModel {
     public enum PickerSource { ALL, FAVORITES, COLLECTION }
 
     private final PersonalDataRepository repository;
+    private final RecipeCatalogRepository catalogRepository;
     private final Executor ioExecutor;
     private final MutableLiveData<PlanState> planState = new MutableLiveData<>(
             new PlanState(Collections.emptyList(), true, null));
     private List<PlannedRecipe> plannedRecipes = new ArrayList<>();
     private List<RecipeCollection> collections = new ArrayList<>();
     private List<Recipe> favorites = new ArrayList<>();
+    private List<Recipe> catalogRecipes = new ArrayList<>();
     private final Map<Long, List<Recipe>> collectionRecipes = new HashMap<>();
     private final List<String> selectedRecipeIds = new ArrayList<>();
     private int pickerServings = MIN_SERVINGS;
     private String searchQuery = "";
     private PickerSource pickerSource = PickerSource.ALL;
     private long pickerCollectionId = -1L;
+    private boolean pickerRebaseOnRefresh;
+    private String initialPickerRecipeId;
 
-    public MealPlanViewModel(PersonalDataRepository repository, Executor ioExecutor) {
+    public MealPlanViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
+                             Executor ioExecutor) {
         this.repository = repository;
+        this.catalogRepository = catalogRepository;
         this.ioExecutor = ioExecutor;
     }
 
+    public MealPlanViewModel(PersonalDataRepository repository, Executor ioExecutor) {
+        this(repository, null, ioExecutor);
+    }
+
     public LiveData<PlanState> planState() { return planState; }
+    public boolean canSavePicker() {
+        PlanState state = planState.getValue();
+        return state != null && !state.loading && state.error == null && !pickerRebaseOnRefresh;
+    }
 
     /** Loads the plan and picker sources without blocking the UI thread. */
     public void refresh() {
@@ -55,6 +71,8 @@ public final class MealPlanViewModel extends ViewModel {
                 List<PlannedRecipe> loadedPlan = repository.getMealPlanRecipes();
                 List<RecipeCollection> loadedCollections = repository.getCollections();
                 List<Recipe> loadedFavorites = repository.getFavorites();
+                List<Recipe> loadedCatalog = catalogRepository == null
+                        ? Collections.emptyList() : catalogRepository.readCatalog().recipes;
                 Map<Long, List<Recipe>> loadedCollectionRecipes = new HashMap<>();
                 for (RecipeCollection collection : loadedCollections) {
                     loadedCollectionRecipes.put(collection.id, repository.getCollectionRecipes(collection.id));
@@ -62,8 +80,25 @@ public final class MealPlanViewModel extends ViewModel {
                 plannedRecipes = new ArrayList<>(loadedPlan);
                 collections = new ArrayList<>(loadedCollections);
                 favorites = new ArrayList<>(loadedFavorites);
+                catalogRecipes = new ArrayList<>(loadedCatalog);
                 collectionRecipes.clear();
                 collectionRecipes.putAll(loadedCollectionRecipes);
+                if (pickerRebaseOnRefresh) {
+                    selectedRecipeIds.clear();
+                    for (PlannedRecipe planned : loadedPlan) selectedRecipeIds.add(planned.recipe.id);
+                    if (initialPickerRecipeId != null) {
+                        boolean alreadyPlanned = false;
+                        for (PlannedRecipe planned : loadedPlan) {
+                            if (RecipeIdResolver.sameRecipe(planned.recipe.id, initialPickerRecipeId)) {
+                                alreadyPlanned = true;
+                                break;
+                            }
+                        }
+                        if (!alreadyPlanned) selectedRecipeIds.add(RecipeIdResolver.canonicalId(initialPickerRecipeId));
+                    }
+                    pickerRebaseOnRefresh = false;
+                    initialPickerRecipeId = null;
+                }
                 planState.postValue(new PlanState(plannedRecipes, false, null));
             } catch (RuntimeException error) {
                 planState.postValue(new PlanState(plannedRecipes, false, error.getMessage()));
@@ -78,29 +113,59 @@ public final class MealPlanViewModel extends ViewModel {
     public List<RecipeCollection> getRecipeCollections() { return new ArrayList<>(collections); }
 
     public List<Recipe> getPickerRecipes(List<Recipe> defaultRecipes) {
+        Map<String, Recipe> byId = new LinkedHashMap<>();
         switch (pickerSource) {
             case FAVORITES:
-                return new ArrayList<>(favorites);
+                addAvailableUnique(byId, favorites);
+                break;
             case COLLECTION:
-                return pickerCollectionId > 0 ? new ArrayList<>(collectionRecipes.getOrDefault(pickerCollectionId,
-                        Collections.emptyList()))
-                        : new ArrayList<>();
+                if (pickerCollectionId > 0) addAvailableUnique(byId,
+                        collectionRecipes.getOrDefault(pickerCollectionId, Collections.emptyList()));
+                break;
             case ALL:
             default:
-                return new ArrayList<>(defaultRecipes);
+                addUniqueRecipes(byId, catalogRecipes);
+                addAvailableUnique(byId, defaultRecipes);
+                addAvailableUnique(byId, favorites);
+                for (List<Recipe> collection : collectionRecipes.values()) addAvailableUnique(byId, collection);
+                break;
         }
+        return new ArrayList<>(byId.values());
+    }
+
+    private void addAvailableUnique(Map<String, Recipe> output, List<Recipe> recipes) {
+        for (Recipe recipe : recipes) {
+            Recipe available = availableRecipe(recipe);
+            if (available != null) output.putIfAbsent(RecipeIdResolver.canonicalId(available.id), available);
+        }
+    }
+
+    private Recipe availableRecipe(Recipe summary) {
+        String canonicalId = RecipeIdResolver.canonicalId(summary.id);
+        for (Recipe recipe : catalogRecipes) if (canonicalId.equals(recipe.id)) return recipe;
+        if (!canonicalId.equals(summary.id) && catalogRepository != null) {
+            try {
+                com.example.myapplication.domain.repository.RecipeCatalogRepository.Lookup lookup =
+                        catalogRepository.findById(canonicalId);
+                if (lookup.status == com.example.myapplication.domain.repository.RecipeCatalogRepository.Lookup.Status.AVAILABLE)
+                    return lookup.recipe;
+            } catch (RuntimeException ignored) { }
+        }
+        return summary;
     }
 
     public List<Recipe> getAllSelectableRecipes(List<Recipe> defaultRecipes) {
         Map<String, Recipe> recipesById = new LinkedHashMap<>();
-        addUniqueRecipes(recipesById, favorites);
+        addAvailableUnique(recipesById, favorites);
         for (RecipeCollection collection : collections) {
-            addUniqueRecipes(recipesById, collectionRecipes.getOrDefault(collection.id, Collections.emptyList()));
+            addAvailableUnique(recipesById, collectionRecipes.getOrDefault(collection.id, Collections.emptyList()));
         }
-        addUniqueRecipes(recipesById, defaultRecipes);
+        addUniqueRecipes(recipesById, catalogRecipes);
+        addAvailableUnique(recipesById, defaultRecipes);
         for (PlannedRecipe planned : plannedRecipes) {
-            if (!recipesById.containsKey(planned.recipe.id)) {
-                recipesById.put(planned.recipe.id, planned.recipe);
+            String businessId = RecipeIdResolver.canonicalId(planned.recipe.id);
+            if (!recipesById.containsKey(businessId)) {
+                recipesById.put(businessId, planned.recipe);
             }
         }
         return new ArrayList<>(recipesById.values());
@@ -222,6 +287,24 @@ public final class MealPlanViewModel extends ViewModel {
         searchQuery = "";
         pickerSource = PickerSource.ALL;
         pickerCollectionId = -1L;
+        pickerRebaseOnRefresh = true;
+        initialPickerRecipeId = null;
+    }
+
+    public void beginPicker(String recipeId, int servings) {
+        beginPicker();
+        if (recipeId == null || recipeId.trim().isEmpty()) return;
+        validateServings(servings);
+        boolean alreadyPlanned = false;
+        for (PlannedRecipe planned : plannedRecipes) {
+            if (RecipeIdResolver.sameRecipe(planned.recipe.id, recipeId)) {
+                alreadyPlanned = true;
+                break;
+            }
+        }
+        if (!alreadyPlanned) selectedRecipeIds.add(RecipeIdResolver.canonicalId(recipeId));
+        pickerServings = servings;
+        initialPickerRecipeId = recipeId;
     }
 
     public void restorePickerDraft(List<String> recipeIds, int servings, String query) {
@@ -255,15 +338,19 @@ public final class MealPlanViewModel extends ViewModel {
     public void setSearchQuery(String query) { searchQuery = query == null ? "" : query; }
 
     public void toggleRecipe(String recipeId) {
-        if (selectedRecipeIds.contains(recipeId)) selectedRecipeIds.remove(recipeId);
-        else selectedRecipeIds.add(recipeId);
+        boolean selected = isSelected(recipeId);
+        if (selected) selectedRecipeIds.removeIf(id -> RecipeIdResolver.sameRecipe(id, recipeId));
+        else selectedRecipeIds.add(RecipeIdResolver.canonicalId(recipeId));
     }
 
-    public boolean isSelected(String recipeId) { return selectedRecipeIds.contains(recipeId); }
+    public boolean isSelected(String recipeId) {
+        for (String selected : selectedRecipeIds) if (RecipeIdResolver.sameRecipe(selected, recipeId)) return true;
+        return false;
+    }
 
     public boolean isRecipeInPlan(String recipeId) {
         for (PlannedRecipe item : plannedRecipes) {
-            if (item.recipe.id.equals(recipeId)) return true;
+            if (RecipeIdResolver.sameRecipe(item.recipe.id, recipeId)) return true;
         }
         return false;
     }
@@ -286,15 +373,24 @@ public final class MealPlanViewModel extends ViewModel {
             currentById.put(current.recipe.id, current);
         }
         Map<String, Recipe> availableById = new HashMap<>();
-        for (Recipe recipe : availableRecipes) availableById.put(recipe.id, recipe);
+        for (Recipe recipe : availableRecipes) availableById.put(RecipeIdResolver.canonicalId(recipe.id), recipe);
 
         List<PlannedRecipe> replacement = new ArrayList<>();
+        java.util.Set<String> addedIds = new java.util.HashSet<>();
         for (String id : selectedRecipeIds) {
-            PlannedRecipe previous = currentById.get(id);
-            Recipe recipe = previous == null ? availableById.get(id) : previous.recipe;
-            if (recipe == null) continue;
-            int servings = servingsForSelection(pickerServings, previous);
-            replacement.add(new PlannedRecipe(recipe, servings));
+            List<PlannedRecipe> previousMatches = new ArrayList<>();
+            for (PlannedRecipe previous : currentPlan) {
+                if (RecipeIdResolver.sameRecipe(previous.recipe.id, id)) previousMatches.add(previous);
+            }
+            if (!previousMatches.isEmpty()) {
+                for (PlannedRecipe previous : previousMatches) {
+                    if (addedIds.add(previous.recipe.id)) replacement.add(previous);
+                }
+                continue;
+            }
+            Recipe recipe = availableById.get(RecipeIdResolver.canonicalId(id));
+            if (recipe == null || !addedIds.add(recipe.id)) continue;
+            replacement.add(new PlannedRecipe(recipe, pickerServings));
         }
         publishPlan(replacement);
         selectedRecipeIds.clear();

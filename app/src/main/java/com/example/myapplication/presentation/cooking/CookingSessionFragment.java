@@ -39,6 +39,7 @@ import java.util.Locale;
 public final class CookingSessionFragment extends Fragment {
     public interface Host {
         void onCookingSessionExit(boolean discover);
+        void onCookingSessionRecordCompletion();
     }
 
     private static final int CREAM = 0xfffaf9f6;
@@ -150,6 +151,8 @@ public final class CookingSessionFragment extends Fragment {
                 add(body, label(session.snapshot.recipeTitle + " · " + session.snapshot.servings + " người",
                         16, MUTED, false), 8);
                 progress(body, session);
+                add(root, button("Ghi lại lần nấu", true,
+                        () -> ((Host) requireActivity()).onCookingSessionRecordCompletion()), 8);
                 add(root, button("Về Khám phá", true, () -> exit(true)), 8);
                 add(root, button("Xem lại công thức", false, () -> exit(false)), 8);
                 break;
