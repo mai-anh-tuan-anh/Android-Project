@@ -216,12 +216,14 @@ public class RecipeCatalogDbHelperTest {
 
     @Test
     public void replacementLeavesThePersonalDatabaseIntact() throws IOException {
+        int personalSchemaVersion;
         try (PersonalDataDbHelper personal = new PersonalDataDbHelper(context, PERSONAL_DB)) {
             Recipe saved = new Recipe("recipe-soup", "Món đã lưu", "", "30 phút", "Dễ");
             personal.addFavorite(saved);
             personal.saveNote(saved, "Ghi chú của tôi");
             personal.addMealPlanRecipe(saved, 4);
             assertTrue(personal.saveCookingLog(null, saved, 1780100000000L, 4, 28, 5, "Nêm nhạt", null));
+            personalSchemaVersion = personal.getReadableDatabase().getVersion();
         }
         byte[] before = databaseBytes(PERSONAL_DB);
 
@@ -237,7 +239,7 @@ public class RecipeCatalogDbHelperTest {
             assertEquals("Nêm nhạt", personal.getCookingLogs("recipe-soup").get(0).adjustmentNote);
             try (Cursor version = personal.getReadableDatabase().rawQuery("PRAGMA user_version", null)) {
                 assertTrue(version.moveToFirst());
-                assertEquals(10, version.getInt(0));
+                assertEquals(personalSchemaVersion, version.getInt(0));
             }
         }
     }

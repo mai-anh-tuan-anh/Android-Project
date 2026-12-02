@@ -56,16 +56,21 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        boolean shoppingItemsMissing = oldVersion >= 4 && !tableExists(db, "ShoppingListItem");
+        boolean cookingLogsMissing = oldVersion >= 8 && !tableExists(db, "CookingLog");
         if (oldVersion < 2) createMealPlanTables(db);
         if (oldVersion < 3) migrateMealPlanServingRange(db);
         if (oldVersion < 4) createShoppingTables(db);
-        if (oldVersion >= 4 && oldVersion < 5) {
+        else if (shoppingItemsMissing) ensureShoppingTables(db);
+        if (oldVersion >= 4 && oldVersion < 5 && !shoppingItemsMissing
+                && !columnExists(db, "ShoppingListItem", "category")) {
             db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN category TEXT NOT NULL DEFAULT 'Khác'");
         }
-        if (oldVersion >= 4 && oldVersion < 6) {
+        if (oldVersion >= 4 && oldVersion < 6 && tableExists(db, "ShoppingList")
+                && !columnExists(db, "ShoppingList", "planSnapshot")) {
             db.execSQL("ALTER TABLE ShoppingList ADD COLUMN planSnapshot TEXT NOT NULL DEFAULT ''");
         }
-        if (oldVersion >= 4 && oldVersion < 7) {
+        if (oldVersion >= 4 && oldVersion < 7 && !shoppingItemsMissing) {
             migrateShoppingStatusesToTwoStates(db);
         }
         if (oldVersion < 8) createOfflinePersonalFeatureTables(db);
@@ -74,16 +79,56 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE PantryItem ADD COLUMN purchaseDate TEXT");
         }
         if (oldVersion >= 8 && oldVersion < 10) migratePantryWithoutManualStockStatus(db);
-        if (oldVersion >= 4 && oldVersion < 11) {
-            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN unitId TEXT");
-            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN amountNumerator TEXT");
-            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN amountDenominator TEXT");
-            db.execSQL("ALTER TABLE ShoppingListItem ADD COLUMN itemOrigin TEXT NOT NULL DEFAULT 'MANUAL'");
+        if (oldVersion >= 4 && oldVersion < 11 && !shoppingItemsMissing) {
+            addColumnIfMissing(db, "ShoppingListItem", "unitId", "TEXT");
+            addColumnIfMissing(db, "ShoppingListItem", "amountNumerator", "TEXT");
+            addColumnIfMissing(db, "ShoppingListItem", "amountDenominator", "TEXT");
+            addColumnIfMissing(db, "ShoppingListItem", "itemOrigin", "TEXT NOT NULL DEFAULT 'MANUAL'");
         }
-        if (oldVersion >= 8 && oldVersion < 12) {
+        if (cookingLogsMissing) createCookingLogTable(db);
+        if (oldVersion >= 8 && oldVersion < 12 && !cookingLogsMissing) {
             db.execSQL("ALTER TABLE CookingLog ADD COLUMN sourceSessionId TEXT");
             db.execSQL("CREATE UNIQUE INDEX CookingLog_source_session_idx ON CookingLog(sourceSessionId) " +
                     "WHERE sourceSessionId IS NOT NULL");
+        }
+    }
+
+    private static void ensureShoppingTables(SQLiteDatabase db) {
+        if (!tableExists(db, "ShoppingList")) {
+            db.execSQL("CREATE TABLE ShoppingList (listId INTEGER PRIMARY KEY CHECK(listId=1), " +
+                    "updatedAt INTEGER NOT NULL, planSnapshot TEXT NOT NULL DEFAULT '')");
+            db.execSQL("INSERT OR IGNORE INTO ShoppingList(listId,updatedAt) VALUES(1,0)");
+        }
+        if (!tableExists(db, "ShoppingListItem")) {
+            db.execSQL("CREATE TABLE ShoppingListItem (itemId TEXT PRIMARY KEY, listId INTEGER NOT NULL DEFAULT 1, " +
+                    "ingredientId TEXT, name TEXT NOT NULL, amount TEXT NOT NULL, unit TEXT NOT NULL, " +
+                    "unitId TEXT, amountNumerator TEXT, amountDenominator TEXT, " +
+                    "itemOrigin TEXT NOT NULL DEFAULT 'MANUAL', category TEXT NOT NULL DEFAULT 'Khác', " +
+                    "status TEXT NOT NULL CHECK(status IN ('NEED_TO_BUY','AVAILABLE')), " +
+                    "position INTEGER NOT NULL, updatedAt INTEGER NOT NULL, " +
+                    "FOREIGN KEY(listId) REFERENCES ShoppingList(listId) ON DELETE CASCADE)");
+        }
+    }
+
+    private static boolean tableExists(SQLiteDatabase db, String tableName) {
+        try (Cursor cursor = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                new String[]{tableName})) {
+            return cursor.moveToFirst();
+        }
+    }
+
+    private static boolean columnExists(SQLiteDatabase db, String tableName, String columnName) {
+        if (!tableExists(db, tableName)) return false;
+        try (Cursor cursor = db.rawQuery("PRAGMA table_info(" + tableName + ")", null)) {
+            while (cursor.moveToNext()) if (columnName.equals(cursor.getString(1))) return true;
+        }
+        return false;
+    }
+
+    private static void addColumnIfMissing(SQLiteDatabase db, String tableName, String columnName,
+                                           String columnDefinition) {
+        if (!columnExists(db, tableName, columnName)) {
+            db.execSQL("ALTER TABLE " + tableName + " ADD COLUMN " + columnName + " " + columnDefinition);
         }
     }
 
@@ -92,6 +137,10 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
                 "amountDecimal TEXT, unitId TEXT, category TEXT NOT NULL DEFAULT 'Khác', expiryDate TEXT, " +
                 "storageLocation TEXT NOT NULL DEFAULT '', purchaseDate TEXT, updatedAt INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX PantryItem_expiry_idx ON PantryItem(expiryDate)");
+        createCookingLogTable(db);
+    }
+
+    private static void createCookingLogTable(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE CookingLog (logId TEXT PRIMARY KEY, recipeId TEXT NOT NULL, title TEXT NOT NULL, " +
                 "imageRes TEXT NOT NULL, cookedAt INTEGER NOT NULL, servings INTEGER NOT NULL " +
                 "CHECK(servings BETWEEN 1 AND 999), actualDurationMinutes INTEGER, rating INTEGER " +

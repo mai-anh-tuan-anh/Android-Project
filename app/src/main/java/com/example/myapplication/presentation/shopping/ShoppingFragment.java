@@ -287,8 +287,8 @@ public final class ShoppingFragment extends Fragment {
     addFormField(fields, unitInput, 10, 26);
 
     addText(fields, "Danh mục", 15, TEXT, true, 0, 0, 0, 0);
-    categoryInput = selectionField(draftCategory + "     ▾", 16);
-    addFormField(fields, categoryInput, 10, 26);
+    categoryInput = selectionField(draftCategory + "     ▾", 16, 56);
+    addFormField(fields, categoryInput, 10, 26, 56);
     categoryInput.setOnClickListener(v -> showCategoryPicker());
 
     page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -338,17 +338,25 @@ public final class ShoppingFragment extends Fragment {
   }
 
   private void addFormField(LinearLayout parent, View field, int top, int bottom) {
-    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(52));
+    addFormField(parent, field, top, bottom, 52);
+  }
+
+  private void addFormField(LinearLayout parent, View field, int top, int bottom, int height) {
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(height));
     params.topMargin = dp(top);
     params.bottomMargin = dp(bottom);
     parent.addView(field, params);
   }
 
   private TextView selectionField(String value, int textSize) {
+    return selectionField(value, textSize, 52);
+  }
+
+  private TextView selectionField(String value, int textSize, int height) {
     TextView field = text(value, textSize, TEXT, false);
     field.setGravity(Gravity.CENTER_VERTICAL);
     field.setPadding(dp(15), dp(8), dp(15), dp(8));
-    field.setHeight(dp(52));
+    field.setHeight(dp(height));
     field.setBackground(roundRect(WHITE, BORDER, 14));
     field.setFocusable(true);
     field.setClickable(true);
