@@ -89,10 +89,8 @@ public final class PersonalDataViewModel extends ViewModel {
             }
             Map<String, String> loadedNotes = new HashMap<>(notes);
             for (Recipe recipe : knownRecipes) loadedNotes.put(recipe.id, repository.getNote(recipe.id));
-            Map<String, Recipe> loadedCatalog = new HashMap<>();
-            if (catalogRepository != null) {
-                for (Recipe recipe : catalogRepository.readCatalog().recipes) loadedCatalog.put(recipe.id, recipe);
-            }
+            Map<String, Recipe> loadedCatalog = readCatalogSnapshot();
+            if (loadedCatalog == null) loadedCatalog = new HashMap<>();
             favorites = new ArrayList<>(loadedFavorites);
             history = new ArrayList<>(loadedHistory);
             collections = new ArrayList<>(loadedCollections);
@@ -154,6 +152,29 @@ public final class PersonalDataViewModel extends ViewModel {
 
     /** Returns only a locally cached, currently available catalog recipe; performs no main-thread I/O. */
     public Recipe findCatalogRecipe(String id) { return catalogRecipes.get(id); }
+
+    /** Refreshes only the optional recipe details; catalog failure must not block local personal data. */
+    public void refreshCatalog() {
+        if (catalogRepository == null) return;
+        ioExecutor.execute(() -> {
+            Map<String, Recipe> loadedCatalog = readCatalogSnapshot();
+            if (loadedCatalog == null) return;
+            catalogRecipes = loadedCatalog;
+            personalDataState.postValue(snapshot(false, null));
+        });
+    }
+
+    private Map<String, Recipe> readCatalogSnapshot() {
+        Map<String, Recipe> loadedCatalog = new HashMap<>();
+        if (catalogRepository == null) return loadedCatalog;
+        try {
+            for (Recipe recipe : catalogRepository.readCatalog().recipes) loadedCatalog.put(recipe.id, recipe);
+        } catch (RuntimeException ignored) {
+            // Personal notes and saved recipes remain available while catalog data is offline.
+            return null;
+        }
+        return loadedCatalog;
+    }
 
     public void recordViewedRecipe(Recipe recipe) {
         if (recipe == null) return;

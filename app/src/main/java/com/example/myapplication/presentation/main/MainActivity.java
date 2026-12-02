@@ -1173,6 +1173,7 @@ public class MainActivity extends AppCompatActivity
     private void showRecipeNote(String recipeId) {
         noteReturnScreen = screen;
         noteRecipeId = recipeId;
+        personalDataViewModel.refreshCatalog();
         screen = Screen.NOTE;
         render();
     }

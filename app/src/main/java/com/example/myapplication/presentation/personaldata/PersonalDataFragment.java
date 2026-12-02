@@ -217,7 +217,12 @@ public final class PersonalDataFragment extends Fragment {
             stateValue -> {
               if (stateValue != null && !stateValue.loading) {
                 if (NOTE.equals(section)) {
-                  if (noteInput != null && !noteInput.isEnabled() && viewModel.hasLoadedNote(noteRecipeId)) render();
+                  if (noteInput != null && !noteInput.isEnabled() && viewModel.hasLoadedNote(noteRecipeId)) {
+                    render();
+                  } else if (noteInput != null && !noteInput.hasFocus()
+                      && noteInput.getText().toString().equals(viewModel.getNote(noteRecipeId))) {
+                    render();
+                  }
                   return;
                 }
                 if (FAVORITES.equals(section) && searchInputFocused()) return;
