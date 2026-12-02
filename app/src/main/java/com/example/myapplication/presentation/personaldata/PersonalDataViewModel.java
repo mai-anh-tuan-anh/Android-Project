@@ -190,6 +190,40 @@ public final class PersonalDataViewModel extends ViewModel {
 
     public List<RecipeCollection> getCollections() { return new ArrayList<>(collections); }
 
+    /**
+     * Recipes available to the collection editor. Prefer the cached public catalog when it has
+     * data; use design fixtures only while the catalog is empty. Keep already-saved personal
+     * recipes visible so editing a collection cannot silently discard an item that was removed
+     * from the public catalog.
+     */
+    public List<Recipe> getCollectionFormRecipes(List<Recipe> previewRecipes) {
+        Map<String, Recipe> recipesById = new LinkedHashMap<>();
+        if (!catalogRecipes.isEmpty()) {
+            recipesById.putAll(catalogRecipes);
+        } else if (previewRecipes != null) {
+            for (Recipe recipe : previewRecipes) {
+                if (recipe != null && recipe.id != null) recipesById.putIfAbsent(recipe.id, recipe);
+            }
+        }
+
+        addSelectedPersonalRecipesMissingFromCatalog(recipesById, favorites);
+        addSelectedPersonalRecipesMissingFromCatalog(recipesById, history);
+        for (List<Recipe> savedRecipes : collectionRecipes.values()) {
+            addSelectedPersonalRecipesMissingFromCatalog(recipesById, savedRecipes);
+        }
+        return new ArrayList<>(recipesById.values());
+    }
+
+    private void addSelectedPersonalRecipesMissingFromCatalog(Map<String, Recipe> recipesById,
+                                                              List<Recipe> savedRecipes) {
+        if (savedRecipes == null) return;
+        for (Recipe recipe : savedRecipes) {
+            if (recipe != null && recipe.id != null && selectedCollectionRecipeIds.contains(recipe.id)) {
+                recipesById.putIfAbsent(recipe.id, recipe);
+            }
+        }
+    }
+
     public void deleteCollection(long collectionId) {
         collections.removeIf(collection -> collection.id == collectionId);
         collectionRecipes.remove(collectionId);

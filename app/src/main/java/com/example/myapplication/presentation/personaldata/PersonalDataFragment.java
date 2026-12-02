@@ -119,6 +119,9 @@ public final class PersonalDataFragment extends Fragment {
   private TextView collectionSaveButton;
   private LinearLayout collectionRecipeResults;
   private LinearLayout collectionFormRecipeRows;
+  private List<Recipe> collectionFormRecipes = new ArrayList<>();
+  private List<Recipe> collectionFormMatches = new ArrayList<>();
+  private int collectionFormLoadedCount;
   private EditText noteInput;
   private LinearLayout noteSavedBanner;
 
@@ -547,6 +550,7 @@ public final class PersonalDataFragment extends Fragment {
     collectionError = text("", 12, Color.rgb(169, 54, 54), false);
     content.addView(collectionError);
     addText(content, "Chọn món để thêm", 19, TEXT, true, 0, 34, 0, 18);
+    collectionFormRecipes = viewModel.getCollectionFormRecipes(PreviewRecipeCatalog.designRecipes());
     FrameLayout search = createSearchBox(collectionFormQuery, "Tìm món để thêm", query -> {
       collectionFormQuery = query;
       populateCollectionFormRows();
@@ -556,6 +560,12 @@ public final class PersonalDataFragment extends Fragment {
     content.addView(search, searchParams);
     collectionFormRecipeRows = vertical();
     content.addView(collectionFormRecipeRows);
+    scroll.setOnScrollChangeListener((View view, int scrollX, int scrollY, int oldScrollX, int oldScrollY) -> {
+      View child = scroll.getChildAt(0);
+      if (child != null && scrollY + scroll.getHeight() >= child.getHeight() - dp(120)) {
+        appendNextCollectionFormPage();
+      }
+    });
     populateCollectionFormRows();
     page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     collectionSaveButton = button("Lưu bộ sưu tập", true);
@@ -797,16 +807,26 @@ public final class PersonalDataFragment extends Fragment {
     if (collectionFormRecipeRows == null) return;
     collectionFormRecipeRows.removeAllViews();
     String query = normalize(collectionFormQuery);
-    int matches = 0;
-    for (Recipe recipe : PreviewRecipeCatalog.designRecipes()) {
-      if (!query.isEmpty() && !normalize(recipe.title).contains(query)) continue;
-      addSelectableRecipeRow(collectionFormRecipeRows, recipe);
-      matches++;
+    collectionFormMatches = new ArrayList<>();
+    for (Recipe recipe : collectionFormRecipes) {
+      if (query.isEmpty() || normalize(recipe.title).contains(query)) collectionFormMatches.add(recipe);
     }
-    if (matches == 0) {
+    collectionFormLoadedCount = 0;
+    if (collectionFormMatches.isEmpty()) {
       TextView none = text("Không tìm thấy món phù hợp.", 14, MUTED, false);
       none.setGravity(Gravity.CENTER);
       collectionFormRecipeRows.addView(none, new LinearLayout.LayoutParams(-1, dp(72)));
+      return;
+    }
+    appendNextCollectionFormPage();
+  }
+
+  private void appendNextCollectionFormPage() {
+    if (collectionFormRecipeRows == null || collectionFormMatches == null) return;
+    int end = Math.min(collectionFormLoadedCount + 20, collectionFormMatches.size());
+    while (collectionFormLoadedCount < end) {
+      addSelectableRecipeRow(collectionFormRecipeRows,
+          collectionFormMatches.get(collectionFormLoadedCount++));
     }
   }
 
@@ -854,7 +874,7 @@ public final class PersonalDataFragment extends Fragment {
       return;
     }
     collectionError.setText("");
-    viewModel.saveCollectionForm(editingId, PreviewRecipeCatalog.designRecipes());
+    viewModel.saveCollectionForm(editingId, collectionFormRecipes);
   }
 
   private void updateCollectionSaveButton(boolean enabled) {
