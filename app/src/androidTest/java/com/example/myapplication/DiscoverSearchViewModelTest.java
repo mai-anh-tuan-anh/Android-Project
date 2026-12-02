@@ -2,7 +2,11 @@ package com.example.myapplication;
 
 
 import com.example.myapplication.data.local.storage.SharedPreferencesSearchHistoryRepository;
+import com.example.myapplication.domain.model.CookingStep;
+import com.example.myapplication.domain.model.Ingredient;
+import com.example.myapplication.domain.model.PantryIngredient;
 import com.example.myapplication.domain.model.Recipe;
+import com.example.myapplication.domain.model.RecipeIngredient;
 import com.example.myapplication.presentation.discover.DiscoverSearchViewModel;
 import android.app.Application;
 import android.content.Context;
@@ -15,7 +19,10 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -189,6 +196,41 @@ public class DiscoverSearchViewModelTest {
         assertTrue(viewModel.missingIngredients(results.get(0)).isEmpty());
         assertEquals(viewModel.totalIngredientCount(results.get(0)),
                 viewModel.availableIngredientCount(results.get(0)));
+    }
+
+    @Test
+    public void pantrySelectionResolvesAliasesToIngredientIdsAndMatchesCatalogRecipeIds() {
+        Map<String, Ingredient> ingredients = new LinkedHashMap<>();
+        ingredients.put("ingredient-tomato", new Ingredient("ingredient-tomato", "Cà chua", "Rau củ",
+                Ingredient.Status.ACTIVE, Collections.singletonList("cà chua bi")));
+        ingredients.put("ingredient-fish", new Ingredient("ingredient-fish", "Cá basa", "Thịt / Hải sản",
+                Ingredient.Status.ACTIVE, Collections.emptyList()));
+        viewModel.setCookingIngredientCatalog(ingredients);
+
+        PantryIngredient pantryItem = new PantryIngredient("pantry-1", null, " CA CHUA BI ", "2", "PCS",
+                "Rau củ", null, null, null, 1L);
+        assertEquals("ingredient-tomato", viewModel.resolvePantryIngredientId(pantryItem));
+        assertTrue(viewModel.togglePantryIngredient(pantryItem));
+        assertTrue(viewModel.getSelectedCookingIngredientIds().contains("ingredient-tomato"));
+
+        RecipeIngredient tomatoLine = new RecipeIngredient("line-tomato", "recipe-tomato", "ingredient-tomato",
+                "1", "PCS", null, 0);
+        Recipe.Details details = new Recipe.Details(null, null, 1, null, null, 10,
+                Recipe.PublicationStatus.PUBLISHED, 1L, 1L, Recipe.IngredientDataStatus.COMPLETE,
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), null,
+                Collections.singletonList(tomatoLine), Collections.<CookingStep>emptyList());
+        Recipe catalogRecipe = Recipe.fromCatalog("recipe-tomato", "Món cà chua", "", "Dễ", null,
+                Collections.emptyList(), Collections.singletonList("Cà chua"), details);
+
+        assertEquals(Collections.singletonList(catalogRecipe), viewModel.suggestRecipes(
+                Collections.singletonList(catalogRecipe)));
+        assertEquals(1, viewModel.availableIngredientCount(catalogRecipe));
+        assertTrue(viewModel.missingIngredients(catalogRecipe).isEmpty());
+
+        PantryIngredient unknownItem = new PantryIngredient("pantry-2", null, "Rau lạ", null, null,
+                "Khác", null, null, null, 2L);
+        assertFalse(viewModel.isPantryIngredientSelectable(unknownItem));
+        assertFalse(viewModel.togglePantryIngredient(unknownItem));
     }
 
     @Test

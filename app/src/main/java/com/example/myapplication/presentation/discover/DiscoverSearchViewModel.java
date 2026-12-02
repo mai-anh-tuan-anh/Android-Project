@@ -6,7 +6,9 @@ import androidx.lifecycle.MutableLiveData;
 
 import com.example.myapplication.domain.catalog.IngredientSuggestionMatcher;
 import com.example.myapplication.domain.model.Ingredient;
+import com.example.myapplication.domain.model.PantryIngredient;
 import com.example.myapplication.domain.model.Recipe;
+import com.example.myapplication.domain.model.RecipeIngredient;
 import com.example.myapplication.domain.repository.SearchHistoryRepository;
 
 import java.text.Normalizer;
@@ -53,7 +55,9 @@ public final class DiscoverSearchViewModel extends ViewModel {
     private String draftDiet = "Không giới hạn";
     private String draftIncludeIngredient = "";
     private String draftExcludeIngredient = "";
-    private final Set<String> selectedCookingIngredients = new LinkedHashSet<>();
+    private final Set<String> selectedCookingIngredientIds = new LinkedHashSet<>();
+    // Compatibility for the preview ingredient chips until a matching catalog ID is available.
+    private final Set<String> selectedLegacyCookingIngredients = new LinkedHashSet<>();
     private Map<String, Ingredient> cookingIngredientCatalog = Collections.emptyMap();
 
     public DiscoverSearchViewModel(SearchHistoryRepository searchHistoryRepository, Executor ioExecutor) {
@@ -186,71 +190,187 @@ public final class DiscoverSearchViewModel extends ViewModel {
     }
 
     public boolean isCookingIngredientSelected(String ingredient) {
-        String wanted = normalize(canonicalIngredientName(ingredient));
-        for (String selected : selectedCookingIngredients) if (normalize(selected).equals(wanted)) return true;
+        Ingredient resolved = resolveCookingIngredient(ingredient);
+        if (resolved != null) return selectedCookingIngredientIds.contains(resolved.ingredientId);
+        String wanted = IngredientSuggestionMatcher.normalize(ingredient);
+        for (String selected : selectedLegacyCookingIngredients) {
+            if (IngredientSuggestionMatcher.normalize(selected).equals(wanted)) return true;
+        }
         return false;
     }
 
     public synchronized void setCookingIngredientCatalog(Map<String, Ingredient> ingredients) {
         cookingIngredientCatalog = Collections.unmodifiableMap(
                 new LinkedHashMap<>(ingredients == null ? Collections.emptyMap() : ingredients));
-        Set<String> canonical = new LinkedHashSet<>();
-        for (String selected : selectedCookingIngredients) canonical.add(canonicalIngredientName(selected));
-        selectedCookingIngredients.clear();
-        selectedCookingIngredients.addAll(canonical);
+        java.util.Iterator<String> selectedIds = selectedCookingIngredientIds.iterator();
+        while (selectedIds.hasNext()) {
+            Ingredient selected = cookingIngredientCatalog.get(selectedIds.next());
+            if (selected == null || selected.status != Ingredient.Status.ACTIVE) selectedIds.remove();
+        }
+        Set<String> resolvedIds = new LinkedHashSet<>();
+        Set<String> unresolvedNames = new LinkedHashSet<>();
+        for (String selected : selectedLegacyCookingIngredients) {
+            Ingredient resolved = resolveCookingIngredient(selected);
+            if (resolved == null) unresolvedNames.add(selected);
+            else resolvedIds.add(resolved.ingredientId);
+        }
+        selectedCookingIngredientIds.addAll(resolvedIds);
+        selectedLegacyCookingIngredients.clear();
+        selectedLegacyCookingIngredients.addAll(unresolvedNames);
     }
 
-    private String canonicalIngredientName(String value) {
-        if (value == null) return "";
+    private Ingredient resolveCookingIngredient(String value) {
+        if (value == null || value.trim().isEmpty()) return null;
         String normalized = IngredientSuggestionMatcher.normalize(value);
+        Ingredient canonicalMatch = null;
+        Set<String> aliasMatches = new LinkedHashSet<>();
         for (Ingredient ingredient : cookingIngredientCatalog.values()) {
             if (ingredient.status != Ingredient.Status.ACTIVE) continue;
             if (IngredientSuggestionMatcher.normalize(ingredient.canonicalName).equals(normalized)) {
-                return ingredient.canonicalName;
+                canonicalMatch = ingredient;
+                break;
             }
             for (String alias : ingredient.aliases) {
                 if (IngredientSuggestionMatcher.normalize(alias).equals(normalized)) {
-                    return ingredient.canonicalName;
+                    aliasMatches.add(ingredient.ingredientId);
                 }
             }
         }
-        return value.trim();
+        if (canonicalMatch != null) return canonicalMatch;
+        if (aliasMatches.size() != 1) return null;
+        String id = aliasMatches.iterator().next();
+        return cookingIngredientCatalog.get(id);
     }
 
     public Set<String> getSelectedCookingIngredients() {
-        return Collections.unmodifiableSet(new LinkedHashSet<>(selectedCookingIngredients));
+        Set<String> names = new LinkedHashSet<>(selectedLegacyCookingIngredients);
+        for (String id : selectedCookingIngredientIds) {
+            Ingredient ingredient = cookingIngredientCatalog.get(id);
+            if (ingredient != null) names.add(ingredient.canonicalName);
+        }
+        return Collections.unmodifiableSet(names);
+    }
+
+    public Set<String> getSelectedCookingIngredientIds() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(selectedCookingIngredientIds));
+    }
+
+    public boolean isCookingIngredientSelectable(String value) {
+        return cookingIngredientCatalog.isEmpty() || resolveCookingIngredient(value) != null;
+    }
+
+    /** Resolves pantry entries by their stable ID first, then by an unambiguous catalog name/alias. */
+    public String resolvePantryIngredientId(PantryIngredient pantryItem) {
+        if (pantryItem == null) return null;
+        if (pantryItem.ingredientId != null) {
+            Ingredient direct = cookingIngredientCatalog.get(pantryItem.ingredientId);
+            if (direct != null && direct.status == Ingredient.Status.ACTIVE) return direct.ingredientId;
+            return null;
+        }
+        Ingredient resolved = resolveCookingIngredient(pantryItem.name);
+        return resolved == null ? null : resolved.ingredientId;
+    }
+
+    public boolean isPantryIngredientSelectable(PantryIngredient pantryItem) {
+        return resolvePantryIngredientId(pantryItem) != null;
+    }
+
+    public boolean isPantryIngredientSelected(PantryIngredient pantryItem) {
+        String id = resolvePantryIngredientId(pantryItem);
+        return id != null && selectedCookingIngredientIds.contains(id);
+    }
+
+    public boolean togglePantryIngredient(PantryIngredient pantryItem) {
+        String id = resolvePantryIngredientId(pantryItem);
+        if (id == null) return false;
+        if (!selectedCookingIngredientIds.add(id)) selectedCookingIngredientIds.remove(id);
+        return true;
     }
 
     public void toggleCookingIngredient(String ingredient) {
         if (ingredient == null || ingredient.trim().isEmpty()) return;
-        String canonical = canonicalIngredientName(ingredient);
-        String wanted = normalize(canonical);
+        Ingredient resolved = resolveCookingIngredient(ingredient);
+        if (resolved != null) {
+            if (!selectedCookingIngredientIds.add(resolved.ingredientId)) {
+                selectedCookingIngredientIds.remove(resolved.ingredientId);
+            }
+            return;
+        }
+        if (!cookingIngredientCatalog.isEmpty()) return;
+        String normalized = IngredientSuggestionMatcher.normalize(ingredient);
         String existing = null;
-        for (String selected : selectedCookingIngredients) if (normalize(selected).equals(wanted)) existing = selected;
-        if (existing == null) selectedCookingIngredients.add(canonical);
-        else selectedCookingIngredients.remove(existing);
+        for (String selected : selectedLegacyCookingIngredients) {
+            if (IngredientSuggestionMatcher.normalize(selected).equals(normalized)) existing = selected;
+        }
+        if (existing == null) selectedLegacyCookingIngredients.add(ingredient.trim());
+        else selectedLegacyCookingIngredients.remove(existing);
     }
 
-    public void clearCookingIngredients() { selectedCookingIngredients.clear(); }
+    public void clearCookingIngredients() {
+        selectedCookingIngredientIds.clear();
+        selectedLegacyCookingIngredients.clear();
+    }
 
     public List<Recipe> suggestRecipes(List<Recipe> recipes) {
-        return IngredientSuggestionMatcher.suggest(recipes, selectedCookingIngredients,
-                recipe -> recipe.ingredients, recipe -> recipe.ingredientListComplete,
-                recipe -> recipe.difficulty, recipe -> recipe.durationMinutes,
-                recipe -> recipe.title, recipe -> recipe.id);
+        if (recipes == null) return Collections.emptyList();
+        List<Recipe> matches = new ArrayList<>();
+        for (Recipe recipe : recipes) {
+            if (!recipe.ingredientListComplete || availableIngredientCount(recipe) == 0) continue;
+            matches.add(recipe);
+        }
+        matches.sort(java.util.Comparator
+                .comparingInt((Recipe recipe) -> totalIngredientCount(recipe) - availableIngredientCount(recipe))
+                .thenComparingInt(recipe -> difficultyRank(recipe.difficulty))
+                .thenComparingInt(recipe -> recipe.durationMinutes < 0 ? Integer.MAX_VALUE : recipe.durationMinutes)
+                .thenComparing(recipe -> IngredientSuggestionMatcher.normalize(recipe.title))
+                .thenComparing(recipe -> recipe.id));
+        return matches;
     }
 
     public int availableIngredientCount(Recipe recipe) {
+        if (recipe == null) return 0;
+        if (recipe.details != null) {
+            int count = 0;
+            Set<String> distinct = new LinkedHashSet<>();
+            for (RecipeIngredient line : recipe.details.ingredientLines) {
+                if (distinct.add(line.ingredientId) && selectedCookingIngredientIds.contains(line.ingredientId)) count++;
+            }
+            return count;
+        }
         return IngredientSuggestionMatcher.countAvailable(recipe.ingredients,
-                IngredientSuggestionMatcher.normalizeSet(selectedCookingIngredients));
+                IngredientSuggestionMatcher.normalizeSet(getSelectedCookingIngredients()));
     }
 
     public List<String> missingIngredients(Recipe recipe) {
-        return IngredientSuggestionMatcher.missing(recipe.ingredients, selectedCookingIngredients);
+        if (recipe == null) return Collections.emptyList();
+        if (recipe.details != null) {
+            List<String> missing = new ArrayList<>();
+            Set<String> distinct = new LinkedHashSet<>();
+            for (int i = 0; i < recipe.details.ingredientLines.size(); i++) {
+                RecipeIngredient line = recipe.details.ingredientLines.get(i);
+                if (!distinct.add(line.ingredientId) || selectedCookingIngredientIds.contains(line.ingredientId)) continue;
+                Ingredient ingredient = cookingIngredientCatalog.get(line.ingredientId);
+                missing.add(ingredient == null ? recipe.ingredients.get(i) : ingredient.canonicalName);
+            }
+            return missing;
+        }
+        return IngredientSuggestionMatcher.missing(recipe.ingredients, getSelectedCookingIngredients());
     }
 
     public int totalIngredientCount(Recipe recipe) {
-        return IngredientSuggestionMatcher.total(recipe.ingredients);
+        if (recipe != null && recipe.details != null) {
+            Set<String> distinct = new LinkedHashSet<>();
+            for (RecipeIngredient line : recipe.details.ingredientLines) distinct.add(line.ingredientId);
+            return distinct.size();
+        }
+        return IngredientSuggestionMatcher.total(recipe == null ? null : recipe.ingredients);
+    }
+
+    private static int difficultyRank(String value) {
+        if ("Dễ".equalsIgnoreCase(value)) return 0;
+        if ("Vừa".equalsIgnoreCase(value) || "Trung bình".equalsIgnoreCase(value)) return 1;
+        if ("Khó".equalsIgnoreCase(value)) return 2;
+        return 3;
     }
 
     public boolean hasCompleteRecipeIngredients(List<Recipe> recipes) {

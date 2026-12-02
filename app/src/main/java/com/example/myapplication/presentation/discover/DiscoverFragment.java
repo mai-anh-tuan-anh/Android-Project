@@ -1294,7 +1294,7 @@ public final class DiscoverFragment extends Fragment {
         addText(page, "Tủ nguyên liệu", 16, TEXT, true, 0, 20, 0, 4);
         addText(
                 page,
-                "Chọn thêm nguyên liệu đang dùng được trong tủ. Nguyên liệu sắp hết hạn vẫn được tính; nguyên liệu đã hết hạn sẽ không xuất hiện.",
+                "Chọn nguyên liệu đang dùng được. Món gợi ý đối chiếu nguyên liệu có/không có; số lượng trong tủ không bị trừ. Nguyên liệu sắp hết hạn vẫn được tính.",
                 13,
                 MUTED,
                 false,
@@ -1325,6 +1325,7 @@ public final class DiscoverFragment extends Fragment {
             pantrySection.setBackground(roundRect(WHITE, BORDER, 16));
             pantrySection.setPadding(dp(12), dp(4), dp(12), dp(4));
             int visibleCount = 0;
+            List<PantryIngredient> selectablePantryItems = new ArrayList<>();
             for (PantryIngredient ingredient : pantryItems) {
                 if (ingredient == null
                         || ingredient.name == null
@@ -1333,26 +1334,38 @@ public final class DiscoverFragment extends Fragment {
                     continue;
                 }
                 visibleCount++;
-                boolean selected = searchViewModel.isCookingIngredientSelected(ingredient.name);
+                boolean selectable = searchViewModel.isPantryIngredientSelectable(ingredient);
+                boolean selected = searchViewModel.isPantryIngredientSelected(ingredient);
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(8), dp(10), dp(8), dp(10));
-                TextView name = text(ingredient.name.trim(), 14, TEXT, true);
-                row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+                LinearLayout ingredientInfo = vertical();
+                ingredientInfo.addView(text(ingredient.name.trim(), 14, TEXT, true));
+                if (!selectable) {
+                    TextView unavailable = text("Chưa có trong danh mục công thức", 11, MUTED, false);
+                    LinearLayout.LayoutParams unavailableParams = new LinearLayout.LayoutParams(-2, -2);
+                    unavailableParams.topMargin = dp(2);
+                    ingredientInfo.addView(unavailable, unavailableParams);
+                } else {
+                    selectablePantryItems.add(ingredient);
+                }
+                row.addView(ingredientInfo, new LinearLayout.LayoutParams(0, -2, 1));
                 String amount = pantryAmountLabel(ingredient);
                 if (!amount.isEmpty()) {
                     TextView detail = text(amount, 12, MUTED, false);
                     detail.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                     row.addView(detail, new LinearLayout.LayoutParams(-2, -2));
                 }
-                TextView toggle = text(selected ? "✓" : "+", 18, selected ? WHITE : GREEN, true);
+                TextView toggle = text(selected ? "✓" : (selectable ? "+" : "—"), 18,
+                        selected ? WHITE : (selectable ? GREEN : MUTED), true);
                 toggle.setGravity(Gravity.CENTER);
-                toggle.setBackground(roundRect(selected ? GREEN : PALE_GREEN, selected ? GREEN : BORDER, 10));
+                toggle.setBackground(roundRect(selected ? GREEN : (selectable ? PALE_GREEN : CREAM),
+                        selected ? GREEN : BORDER, 10));
                 LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(36), dp(36));
                 toggleParams.leftMargin = dp(8);
                 row.addView(toggle, toggleParams);
-                row.setOnClickListener(v -> {
-                    searchViewModel.toggleCookingIngredient(ingredient.name);
+                if (selectable) row.setOnClickListener(v -> {
+                    searchViewModel.togglePantryIngredient(ingredient);
                     render();
                 });
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1371,6 +1384,11 @@ public final class DiscoverFragment extends Fragment {
                         null);
             } else {
                 page.addView(pantrySection, new LinearLayout.LayoutParams(-1, -2));
+                if (selectablePantryItems.isEmpty()) {
+                    addText(page,
+                            "Các nguyên liệu trong tủ chưa khớp với danh mục công thức; bạn vẫn có thể chọn nguyên liệu ở phía trên.",
+                            12, MUTED, false, 0, 8, 0, 0);
+                }
             }
         }
 
@@ -1486,11 +1504,14 @@ public final class DiscoverFragment extends Fragment {
     }
 
     private void styleCookingIngredientChip(TextView chip, String ingredient) {
+        boolean selectable = searchViewModel.isCookingIngredientSelectable(ingredient);
         boolean selected = searchViewModel.isCookingIngredientSelected(ingredient);
-        chip.setTextColor(selected ? GREEN : TEXT);
+        chip.setTextColor(selected ? GREEN : (selectable ? TEXT : MUTED));
         chip.setTypeface(chip.getTypeface(), selected ? Typeface.BOLD : Typeface.NORMAL);
-        chip.setBackground(roundRect(selected ? PALE_GREEN : WHITE, selected ? GREEN : BORDER, 14));
-        chip.setOnClickListener(v -> {
+        chip.setBackground(roundRect(selected ? PALE_GREEN : (selectable ? WHITE : CREAM),
+                selected ? GREEN : BORDER, 14));
+        chip.setEnabled(selectable);
+        if (selectable) chip.setOnClickListener(v -> {
             searchViewModel.toggleCookingIngredient(ingredient);
             render();
         });
