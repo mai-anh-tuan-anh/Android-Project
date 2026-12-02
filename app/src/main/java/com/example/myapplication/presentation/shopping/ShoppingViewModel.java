@@ -140,13 +140,13 @@ public final class ShoppingViewModel extends ViewModel {
         return result;
     }
 
-    private List<ShoppingListItem> calculateRecipeItems(List<PlannedRecipe> plan,
+    List<ShoppingListItem> calculateRecipeItems(List<PlannedRecipe> plan,
             RecipeCatalogRepository.Catalog catalog, List<PantryIngredient> pantry, long now) {
         Map<String, Aggregate> aggregates = new LinkedHashMap<>();
-        java.util.Set<String> calculatedRecipeIds = new java.util.HashSet<>();
         for (PlannedRecipe planned : plan) {
             String canonicalId = RecipeIdResolver.canonicalId(planned.recipe.id);
-            if (!calculatedRecipeIds.add(canonicalId)) continue;
+            // Legacy rows with preview/catalog alias IDs remain separate plan entries and keep
+            // their own servings; each entry contributes its own quantities to shopping.
             RecipeCatalogRepository.Lookup lookup = catalogRepository.findById(canonicalId);
             if (lookup.status != RecipeCatalogRepository.Lookup.Status.AVAILABLE || lookup.recipe == null) {
                 throw new IllegalStateException("Thiếu dữ liệu công thức: " + planned.recipe.title);
@@ -168,8 +168,8 @@ public final class ShoppingViewModel extends ViewModel {
                     String note = source.qualitativeNote == null ? "" : source.qualitativeNote.trim();
                     String key = source.ingredientId + "|QUAL|" + note.toLowerCase(Locale.ROOT);
                     aggregates.putIfAbsent(key, Aggregate.qualitative(source.ingredientId,
-                            ingredient.canonicalName, note, shoppingCategory(ingredient.groupName,
-                                    ingredient.canonicalName)));
+                            ingredient.canonicalName, note, ShoppingCategoryCatalog.inferForIngredient(
+                                    ingredient.canonicalName, ingredient.aliases)));
                 } else {
                     ExactAmount amount = line.amount;
                     String dimension = KitchenUnitCatalog.dimension(amount.unitId);
@@ -177,8 +177,8 @@ public final class ShoppingViewModel extends ViewModel {
                             ? amount.unitId : dimension);
                     Aggregate existing = aggregates.get(key);
                     if (existing == null) aggregates.put(key, Aggregate.quantitative(source.ingredientId,
-                            ingredient.canonicalName, amount, shoppingCategory(ingredient.groupName,
-                                    ingredient.canonicalName)));
+                            ingredient.canonicalName, amount, ShoppingCategoryCatalog.inferForIngredient(
+                                    ingredient.canonicalName, ingredient.aliases)));
                     else existing.amount = existing.amount.add(amount);
                 }
             }
@@ -250,22 +250,6 @@ public final class ShoppingViewModel extends ViewModel {
             }
         }
         return available != null && available.compareQuantity(requested) >= 0 ? AVAILABLE : NEED_TO_BUY;
-    }
-
-    private static String shoppingCategory(String group, String ingredientName) {
-        String value = normalizeIngredientName(group == null ? "" : group);
-        String name = normalizeIngredientName(ingredientName);
-        if (value.isEmpty()) value = name;
-        if (value.contains("rau") || value.contains("vegetable")) return ShoppingCategoryCatalog.VEGETABLES;
-        if (value.contains("thit") || value.contains("meat") || value.contains("fish")
-                || value.equals("ca") || value.contains("hai san"))
-            return ShoppingCategoryCatalog.MEAT_AND_FISH;
-        if (value.contains("sua") || value.contains("trung") || value.contains("dairy") || value.contains("egg"))
-            return ShoppingCategoryCatalog.DAIRY_AND_EGGS;
-        if (value.contains("gia vi") || value.contains("season") || value.equals("me")
-                || value.equals("nuoc mam") || value.equals("muoi")) return ShoppingCategoryCatalog.SEASONINGS;
-        if (value.contains("kho") || value.contains("dry")) return ShoppingCategoryCatalog.DRY_GOODS;
-        return ShoppingCategoryCatalog.OTHER;
     }
 
     private static String messageFor(RuntimeException error) {
