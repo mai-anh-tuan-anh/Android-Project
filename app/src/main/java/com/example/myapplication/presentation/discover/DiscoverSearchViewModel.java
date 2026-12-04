@@ -471,6 +471,8 @@ public final class DiscoverSearchViewModel extends ViewModel {
         if (allRecipes == null) return Collections.emptyList();
         List<Recipe> results = new ArrayList<>();
         String normQuery = normalize(searchQuery);
+        // A broad vegetable search is for dishes and categories, not incidental garnishes.
+        boolean vegetableDishQuery = normQuery.equals("rau") || normQuery.equals("mon rau");
         List<String> includeTerms = ingredientFilterTerms(includeIngredient);
         List<String> excludeTerms = ingredientFilterTerms(excludeIngredient);
 
@@ -486,10 +488,12 @@ public final class DiscoverSearchViewModel extends ViewModel {
                     }
                 }
                 boolean matchIngredient = false;
-                for (String ing : recipe.ingredients) {
-                    if (normalize(ing).contains(normQuery)) {
-                        matchIngredient = true;
-                        break;
+                if (!vegetableDishQuery) {
+                    for (String ing : recipe.ingredients) {
+                        if (normalize(ing).contains(normQuery)) {
+                            matchIngredient = true;
+                            break;
+                        }
                     }
                 }
                 boolean matchQuick = normQuery.equals("mon nhanh")
