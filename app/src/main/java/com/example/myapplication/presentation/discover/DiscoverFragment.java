@@ -25,6 +25,7 @@ import androidx.annotation.Nullable;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import com.example.myapplication.core.ui.BottomNavigationBar;
@@ -106,6 +107,8 @@ public final class DiscoverFragment extends Fragment {
     private String selectedCategory = "";
     private String detailRecipeId = "";
     private EditText discoverSearchInput;
+    private LinearLayout searchMatchList;
+    private Screen filterReturnScreen = Screen.SEARCH;
 
     @Override
     public void onAttach(@NonNull android.content.Context context) {
@@ -125,6 +128,8 @@ public final class DiscoverFragment extends Fragment {
                 screen = Screen.DISCOVER;
             }
             selectedCategory = state.getString("discover.category", "");
+            filterReturnScreen = state.getBoolean("discover.filterFromResults")
+                    ? Screen.SEARCH_RESULTS : Screen.SEARCH;
             detailRecipeId = state.getString("discover.recipeId", detailRecipeId);
             try {
                 detailReturnScreen =
@@ -142,6 +147,9 @@ public final class DiscoverFragment extends Fragment {
         out.putString("discover.category", selectedCategory);
         out.putString("discover.recipeId", detailRecipeId);
         out.putString("discover.detailReturn", detailReturnScreen.name());
+        out.putBoolean("discover.filterFromResults", filterReturnScreen == Screen.SEARCH_RESULTS);
+        keepSearchInput();
+        if (searchViewModel != null) out.putString("discover.searchQuery", searchViewModel.getSearchQuery());
         super.onSaveInstanceState(out);
     }
 
@@ -165,6 +173,9 @@ public final class DiscoverFragment extends Fragment {
         pantryViewModel =
                 new ViewModelProvider(requireActivity(), factory).get(PantryViewModel.class);
         root = new FrameLayout(requireContext());
+        if (state != null && state.containsKey("discover.searchQuery")) {
+            searchViewModel.setSearchQuery(state.getString("discover.searchQuery"));
+        }
         root.setBackgroundColor(CREAM);
         ViewCompat.setOnApplyWindowInsetsListener(
                 root,
@@ -204,7 +215,8 @@ public final class DiscoverFragment extends Fragment {
                         value -> {
                             if (value != null
                                     && !value.loading
-                                    && screen == Screen.WHAT_TO_COOK_INGREDIENTS) render();
+                                    && (screen == Screen.WHAT_TO_COOK_INGREDIENTS
+                                            || screen == Screen.WHAT_TO_COOK_RESULTS)) render();
                         });
         PantryViewModel.PantryState pantryState = pantryViewModel.pantryState().getValue();
         if (pantryState == null || (pantryState.loading && pantryState.items.isEmpty())) {
@@ -215,6 +227,11 @@ public final class DiscoverFragment extends Fragment {
             homeCatalog = value.catalog;
             searchViewModel.setCookingIngredientCatalog(
                     homeCatalog == null ? null : homeCatalog.ingredients);
+            if (changedCatalog && searchMatchList != null
+                    && (screen == Screen.SEARCH || screen == Screen.SEARCH_RESULTS)) {
+                renderSearchMatches(searchMatchList, screen == Screen.SEARCH_RESULTS);
+                return;
+            }
             if (screen == Screen.DISCOVER || (changedCatalog && (screen == Screen.CATEGORY_LIST
                     || screen == Screen.CATEGORY_RECIPES || screen == Screen.NEW_RECIPES
                     || screen == Screen.SEARCH_RESULTS || screen == Screen.WHAT_TO_COOK_INGREDIENTS
@@ -252,11 +269,8 @@ public final class DiscoverFragment extends Fragment {
 
     public void showRecipeDetail(Recipe recipe, Screen returnScreen) {
         if (recipe == null) return;
-        if (screen == Screen.SEARCH
-                || screen == Screen.SEARCH_FILTER
-                || screen == Screen.SEARCH_RESULTS) {
-            searchViewModel.setSearchQuery("");
-        }
+        keepSearchInput();
+        if (discoverSearchInput != null) hideSearchKeyboard(discoverSearchInput);
         detailRecipeId = personalId(recipe.id);
         detailReturnScreen = returnScreen == Screen.RECIPE_DETAIL ? Screen.DISCOVER : returnScreen;
         openingNewDetail = usesCatalogDetail();
@@ -271,7 +285,10 @@ public final class DiscoverFragment extends Fragment {
             host.onDiscoverBack();
             return;
         }
-        if (screen == Screen.SEARCH_FILTER || screen == Screen.SEARCH_RESULTS) {
+        if (screen == Screen.SEARCH_FILTER) {
+            showScreen(filterReturnScreen);
+        } else if (screen == Screen.SEARCH_RESULTS) {
+            keepSearchInput();
             showScreen(Screen.SEARCH);
         } else if (screen == Screen.WHAT_TO_COOK_RESULTS) {
             showScreen(Screen.WHAT_TO_COOK_INGREDIENTS);
@@ -439,11 +456,14 @@ public final class DiscoverFragment extends Fragment {
         root = null;
         pageRoot = null;
         discoverSearchInput = null;
+        searchMatchList = null;
         super.onDestroyView();
     }
 
     private void render() {
         if (root == null || !isAdded()) return;
+        discoverSearchInput = null;
+        searchMatchList = null;
         if (screen == Screen.RECIPE_DETAIL && usesCatalogDetail()) {
             renderCatalogDetail();
             return;
@@ -804,6 +824,82 @@ public final class DiscoverFragment extends Fragment {
         parent.addView(item, lp);
     }
 
+    private LinearLayout searchBox(LinearLayout matches, boolean showCount) {
+        searchMatchList = matches;
+        LinearLayout box = new LinearLayout(requireContext());
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setBackground(roundRect(WHITE, BORDER, 16));
+        box.setPadding(dp(14), 0, 0, 0);
+        box.addView(iconView(R.drawable.ic_search_outline, MUTED),
+                new LinearLayout.LayoutParams(dp(20), dp(20)));
+
+        EditText input = editField(searchViewModel.getSearchQuery(), 15, 52);
+        discoverSearchInput = input;
+        input.setHint("Tìm công thức, nguyên liệu...");
+        input.setBackgroundColor(Color.TRANSPARENT);
+        input.setPadding(dp(10), 0, dp(4), 0);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        box.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
+
+        ImageView clear = iconView(R.drawable.ic_close_outline, MUTED);
+        clear.setPadding(dp(14), dp(14), dp(14), dp(14));
+        clear.setContentDescription("Xóa từ khóa");
+        clear.setVisibility(input.length() == 0 ? View.GONE : View.VISIBLE);
+        box.addView(clear, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        input.addTextChangedListener(new DebouncedSearchTextWatcher(input, query -> {
+            searchViewModel.setSearchQuery(query);
+            renderSearchMatches(matches, showCount);
+        }));
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                clear.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        });
+        clear.setOnClickListener(v -> {
+            input.setText("");
+            searchViewModel.setSearchQuery("");
+            renderSearchMatches(matches, showCount);
+        });
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && actionId != EditorInfo.IME_ACTION_DONE)
+                return false;
+            searchViewModel.submitSearch(input.getText().toString());
+            hideSearchKeyboard(input);
+            if (screen == Screen.SEARCH_RESULTS) {
+                input.clearFocus();
+                renderSearchMatches(matches, true);
+            } else {
+                showScreen(Screen.SEARCH_RESULTS);
+                render();
+            }
+            return true;
+        });
+        return box;
+    }
+
+    private void hideSearchKeyboard(View input) {
+        WindowInsetsControllerCompat controller = ViewCompat.getWindowInsetsController(input);
+        if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
+    }
+
+    private void keepSearchInput() {
+        if (discoverSearchInput != null
+                && (screen == Screen.SEARCH || screen == Screen.SEARCH_RESULTS)) {
+            searchViewModel.setSearchQuery(discoverSearchInput.getText().toString());
+        }
+    }
+
+    private void openSearchFilter() {
+        keepSearchInput();
+        if (discoverSearchInput != null) hideSearchKeyboard(discoverSearchInput);
+        filterReturnScreen = screen;
+        searchViewModel.beginFilterDraft();
+        showScreen(Screen.SEARCH_FILTER);
+        render();
+    }
+
     private void renderSearch() {
         ScrollView scroll = scrollContent();
         LinearLayout page = vertical();
@@ -811,50 +907,8 @@ public final class DiscoverFragment extends Fragment {
 
         addBackTitle(page, "Tìm kiếm");
 
-        // Search Input Box
-        LinearLayout searchBox = new LinearLayout(requireContext());
-        searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setBackground(roundRect(WHITE, BORDER, 16));
-        searchBox.setPadding(dp(14), 0, dp(12), 0);
-
-        ImageView searchIcon = iconView(R.drawable.ic_search_outline, MUTED);
-        searchBox.addView(searchIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-
-        EditText searchInput = editField(searchViewModel.getSearchQuery(), 15, 52);
-        discoverSearchInput = searchInput;
-        searchInput.setHint("Tìm công thức, nguyên liệu...");
-        searchInput.setBackgroundColor(Color.TRANSPARENT);
-        searchInput.setPadding(dp(10), 0, dp(10), 0);
-        searchInput.setSingleLine(true);
-        searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        searchBox.addView(searchInput, new LinearLayout.LayoutParams(0, -2, 1));
-        searchInput.addTextChangedListener(
-                new DebouncedSearchTextWatcher(searchInput, searchViewModel::setSearchQuery));
-
-        ImageView clearIcon = iconView(R.drawable.ic_close_outline, MUTED);
-        clearIcon.setPadding(dp(4), dp(4), dp(4), dp(4));
-        clearIcon.setVisibility(
-                searchViewModel.getSearchQuery().isEmpty() ? View.GONE : View.VISIBLE);
-        clearIcon.setOnClickListener(v -> {
-            searchViewModel.setSearchQuery("");
-            searchInput.setText("");
-            render();
-        });
-        searchBox.addView(clearIcon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-
-        page.addView(searchBox, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        searchInput.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEARCH
-                    || actionId == EditorInfo.IME_ACTION_DONE) {
-                String q = searchInput.getText().toString();
-                searchViewModel.submitSearch(q);
-                showScreen(Screen.SEARCH_RESULTS);
-                render();
-                return true;
-            }
-            return false;
-        });
+        LinearLayout matches = vertical();
+        page.addView(searchBox(matches, false), new LinearLayout.LayoutParams(-1, dp(52)));
 
         // Section "Tìm kiếm gần đây" with Filter button on the right
         LinearLayout recentHeader = new LinearLayout(requireContext());
@@ -882,9 +936,7 @@ public final class DiscoverFragment extends Fragment {
         ImageView filterIcon = iconView(R.drawable.ic_filter_outline, GREEN);
         filterBtn.addView(filterIcon, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         filterBtn.setOnClickListener(v -> {
-            searchViewModel.beginFilterDraft();
-            showScreen(Screen.SEARCH_FILTER);
-            render();
+            openSearchFilter();
         });
         recentHeader.addView(filterBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
         page.addView(recentHeader, rhParams);
@@ -936,10 +988,8 @@ public final class DiscoverFragment extends Fragment {
 
         // Section "Món phù hợp"
         addSectionHeader(page, "Món phù hợp", "", () -> {}, 20);
-        List<Recipe> matches = searchViewModel.filterRecipes(publicRecipes());
-        for (Recipe r : matches) {
-            addSearchDishItem(page, r);
-        }
+        renderSearchMatches(matches, false);
+        page.addView(matches);
 
         scroll.addView(page);
         pageRoot.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -971,8 +1021,7 @@ public final class DiscoverFragment extends Fragment {
         page.addView(header);
 
         addText(page, "Thời gian nấu", 15, TEXT, true, 0, 20, 0, 10);
-        LinearLayout timeRow = new LinearLayout(requireContext());
-        timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        FlowLayout timeRow = new FlowLayout(requireContext());
         int[] times = {15, 30, -1};
         String[] timeLabels = {"< 15 phút", "15–30 phút", "> 30 phút"};
         Integer currentRange = searchViewModel.getDraftDurationRange();
@@ -983,19 +1032,16 @@ public final class DiscoverFragment extends Fragment {
             chip.setPadding(dp(14), dp(8), dp(14), dp(8));
             chip.setBackground(
                     roundRect(selected ? PALE_GREEN : WHITE, selected ? GREEN : BORDER, 16));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = dp(8);
             chip.setOnClickListener(v -> {
                 searchViewModel.setDraftDurationRange(t);
                 render();
             });
-            timeRow.addView(chip, lp);
+            addFilterChip(timeRow, chip);
         }
         page.addView(timeRow);
 
         addText(page, "Độ khó", 15, TEXT, true, 0, 20, 0, 10);
-        LinearLayout diffRow = new LinearLayout(requireContext());
-        diffRow.setOrientation(LinearLayout.HORIZONTAL);
+        FlowLayout diffRow = new FlowLayout(requireContext());
         String[] diffs = {"Dễ", "Vừa", "Khó"};
         String currentDiff = searchViewModel.getDraftDifficulty();
         for (String d : diffs) {
@@ -1004,19 +1050,16 @@ public final class DiscoverFragment extends Fragment {
             chip.setPadding(dp(16), dp(8), dp(16), dp(8));
             chip.setBackground(
                     roundRect(selected ? PALE_GREEN : WHITE, selected ? GREEN : BORDER, 16));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = dp(8);
             chip.setOnClickListener(v -> {
                 searchViewModel.setDraftDifficulty(d);
                 render();
             });
-            diffRow.addView(chip, lp);
+            addFilterChip(diffRow, chip);
         }
         page.addView(diffRow);
 
         addText(page, "Chế độ ăn", 15, TEXT, true, 0, 20, 0, 10);
-        LinearLayout dietRow = new LinearLayout(requireContext());
-        dietRow.setOrientation(LinearLayout.HORIZONTAL);
+        FlowLayout dietRow = new FlowLayout(requireContext());
         String[] diets = {"Món chay", "Không giới hạn"};
         String currentDiet = searchViewModel.getDraftDiet();
         for (String dt : diets) {
@@ -1025,13 +1068,11 @@ public final class DiscoverFragment extends Fragment {
             chip.setPadding(dp(16), dp(8), dp(16), dp(8));
             chip.setBackground(
                     roundRect(selected ? PALE_GREEN : WHITE, selected ? GREEN : BORDER, 16));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = dp(8);
             chip.setOnClickListener(v -> {
                 searchViewModel.setDraftDiet(dt);
                 render();
             });
-            dietRow.addView(chip, lp);
+            addFilterChip(dietRow, chip);
         }
         page.addView(dietRow);
 
@@ -1103,6 +1144,7 @@ public final class DiscoverFragment extends Fragment {
         applyBtn.setBackground(roundRect(GREEN, GREEN, 14));
         applyBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
         applyBtn.setOnClickListener(v -> {
+            hideSearchKeyboard(v);
             searchViewModel.applyDraftFilter();
             showScreen(Screen.SEARCH_RESULTS);
             render();
@@ -1114,6 +1156,13 @@ public final class DiscoverFragment extends Fragment {
         pageRoot.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
+    private void addFilterChip(FlowLayout row, TextView chip) {
+        ViewGroup.MarginLayoutParams params = new ViewGroup.MarginLayoutParams(-2, -2);
+        params.rightMargin = dp(8);
+        params.bottomMargin = dp(4);
+        row.addView(chip, params);
+    }
+
     private void renderSearchResults() {
         ScrollView scroll = scrollContent();
         LinearLayout page = vertical();
@@ -1121,51 +1170,8 @@ public final class DiscoverFragment extends Fragment {
 
         addBackTitle(page, "Kết quả tìm kiếm");
 
-        // Search Input Box
-        LinearLayout searchBox = new LinearLayout(requireContext());
-        searchBox.setGravity(Gravity.CENTER_VERTICAL);
-        searchBox.setBackground(roundRect(WHITE, BORDER, 16));
-        searchBox.setPadding(dp(14), 0, dp(12), 0);
-
-        ImageView searchIcon = iconView(R.drawable.ic_search_outline, MUTED);
-        searchBox.addView(searchIcon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-
-        EditText searchInput = editField(searchViewModel.getSearchQuery(), 15, 52);
-        searchInput.setHint("Tìm công thức, nguyên liệu...");
-        searchInput.setBackgroundColor(Color.TRANSPARENT);
-        searchInput.setPadding(dp(10), 0, dp(10), 0);
-        searchInput.setSingleLine(true);
-        searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        searchBox.addView(searchInput, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout matchesContainer = vertical();
-        searchInput.addTextChangedListener(
-                new DebouncedSearchTextWatcher(searchInput, query -> {
-                    searchViewModel.setSearchQuery(query);
-                    renderSearchMatches(matchesContainer);
-                }));
-
-        ImageView clearIcon = iconView(R.drawable.ic_close_outline, MUTED);
-        clearIcon.setPadding(dp(4), dp(4), dp(4), dp(4));
-        clearIcon.setVisibility(
-                searchViewModel.getSearchQuery().isEmpty() ? View.GONE : View.VISIBLE);
-        clearIcon.setOnClickListener(v -> {
-            searchViewModel.setSearchQuery("");
-            searchInput.setText("");
-            render();
-        });
-        searchBox.addView(clearIcon, new LinearLayout.LayoutParams(dp(24), dp(24)));
-
-        searchInput.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_SEARCH
-                    || actionId == EditorInfo.IME_ACTION_DONE) {
-                String q = searchInput.getText().toString();
-                searchViewModel.submitSearch(q);
-                render();
-                return true;
-            }
-            return false;
-        });
-
+        LinearLayout searchBox = searchBox(matchesContainer, true);
         LinearLayout.LayoutParams sbParams = new LinearLayout.LayoutParams(-1, dp(52));
         sbParams.bottomMargin = dp(14);
         page.addView(searchBox, sbParams);
@@ -1189,6 +1195,7 @@ public final class DiscoverFragment extends Fragment {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.rightMargin = dp(8);
             chip.setOnClickListener(v -> {
+                keepSearchInput();
                 searchViewModel.removeFilterBadge(badge);
                 render();
             });
@@ -1202,27 +1209,27 @@ public final class DiscoverFragment extends Fragment {
         ImageView filterIcon = iconView(R.drawable.ic_filter_outline, GREEN);
         filterBtn.addView(filterIcon, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         filterBtn.setOnClickListener(v -> {
-            searchViewModel.beginFilterDraft();
-            showScreen(Screen.SEARCH_FILTER);
-            render();
+            openSearchFilter();
         });
         filterRow.addView(filterBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         page.addView(filterRow, frParams);
 
-        renderSearchMatches(matchesContainer);
+        renderSearchMatches(matchesContainer, true);
         page.addView(matchesContainer);
 
         scroll.addView(page);
         pageRoot.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
-    private void renderSearchMatches(LinearLayout matchesContainer) {
+    private void renderSearchMatches(LinearLayout matchesContainer, boolean showCount) {
         matchesContainer.removeAllViews();
         List<Recipe> matches = searchViewModel.filterRecipes(publicRecipes());
         if (!matches.isEmpty()) {
-            TextView countText = text(matches.size() + " món phù hợp", 13, MUTED, false);
-            countText.setPadding(0, 0, 0, dp(12));
-            matchesContainer.addView(countText);
+            if (showCount) {
+                TextView countText = text(matches.size() + " món phù hợp", 13, MUTED, false);
+                countText.setPadding(0, 0, 0, dp(12));
+                matchesContainer.addView(countText);
+            }
 
             for (Recipe r : matches) {
                 addSearchDishItem(matchesContainer, r);
@@ -1263,9 +1270,7 @@ public final class DiscoverFragment extends Fragment {
             editFilterBtn.setBackground(roundRect(GREEN, GREEN, 14));
             editFilterBtn.setPadding(dp(28), dp(14), dp(28), dp(14));
             editFilterBtn.setOnClickListener(v -> {
-                searchViewModel.beginFilterDraft();
-                showScreen(Screen.SEARCH_FILTER);
-                render();
+                openSearchFilter();
             });
             empty.addView(editFilterBtn, new LinearLayout.LayoutParams(-1, -2));
 
@@ -1304,6 +1309,7 @@ public final class DiscoverFragment extends Fragment {
                 10);
         PantryViewModel.PantryState currentPantryState = pantryViewModel.pantryState().getValue();
         List<PantryIngredient> pantryItems = pantryViewModel.getItems();
+        searchViewModel.updateCookingPantry(pantryItems);
         if (pantryItems.isEmpty()) {
             if (currentPantryState != null && currentPantryState.loading) {
                 addEmptyCard(page, "Đang tải Tủ nguyên liệu", "Danh sách sẽ xuất hiện ngay khi tải xong.", null);
@@ -1325,15 +1331,11 @@ public final class DiscoverFragment extends Fragment {
             pantrySection.setBackground(roundRect(WHITE, BORDER, 16));
             pantrySection.setPadding(dp(12), dp(4), dp(12), dp(4));
             int visibleCount = 0;
+            long now = System.currentTimeMillis();
             for (PantryIngredient ingredient : pantryItems) {
-                if (ingredient == null
-                        || ingredient.name == null
-                        || ingredient.name.trim().isEmpty()
-                        || "EXPIRED".equals(pantryViewModel.expiryState(ingredient.expiryDate))) {
-                    continue;
-                }
+                if (!searchViewModel.isUsableCookingPantryItem(ingredient, now)) continue;
                 visibleCount++;
-                boolean selected = searchViewModel.isCookingIngredientSelected(ingredient.name);
+                boolean selected = searchViewModel.isPantryIngredientSelected(ingredient);
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -1352,7 +1354,7 @@ public final class DiscoverFragment extends Fragment {
                 toggleParams.leftMargin = dp(8);
                 row.addView(toggle, toggleParams);
                 row.setOnClickListener(v -> {
-                    searchViewModel.toggleCookingIngredient(ingredient.name);
+                    searchViewModel.togglePantryIngredient(ingredient);
                     render();
                 });
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1374,12 +1376,12 @@ public final class DiscoverFragment extends Fragment {
             }
         }
 
-        Set<String> selectedIngredients = searchViewModel.getSelectedCookingIngredients();
+        int selectedCount = searchViewModel.selectedCookingIngredientCount();
         addText(
                 page,
-                selectedIngredients.isEmpty()
+                selectedCount == 0
                         ? "Chưa chọn nguyên liệu"
-                        : "Đã chọn " + selectedIngredients.size() + " nguyên liệu",
+                        : "Đã chọn " + selectedCount + " nguyên liệu",
                 13,
                 MUTED,
                 false,
@@ -1387,7 +1389,7 @@ public final class DiscoverFragment extends Fragment {
                 12,
                 0,
                 0);
-        if (!selectedIngredients.isEmpty()) {
+        if (selectedCount > 0) {
             TextView clearSelection = text("Bỏ chọn tất cả", 12, GREEN, true);
             clearSelection.setPadding(0, dp(6), 0, dp(4));
             clearSelection.setOnClickListener(v -> {
@@ -1426,74 +1428,112 @@ public final class DiscoverFragment extends Fragment {
                     13, MUTED, false, 0, 0, 0, 12);
         }
 
-        Map<String, List<Ingredient>> groups = new LinkedHashMap<>();
+        String[][] defaults = {
+            {"Thịt / Hải sản", "Thịt bò", "Thịt lợn", "Thịt gà", "Cá basa"},
+            {"Rau củ", "Cà chua", "Dứa", "Đậu bắp", "Giá đỗ", "Xà lách"},
+            {"Trứng / Đậu", "Trứng gà", "Đậu phụ"},
+            {"Gia vị", "Nước mắm", "Tỏi", "Đường", "Hành khô"}
+        };
+        Map<String, List<CookingIngredientOption>> groups = new LinkedHashMap<>();
+        for (String[] group : defaults) {
+            List<CookingIngredientOption> options = new ArrayList<>();
+            for (int i = 1; i < group.length; i++) options.add(new CookingIngredientOption(group[i], null));
+            groups.put(group[0], options);
+        }
         if (homeCatalog != null) {
             for (Ingredient ingredient : homeCatalog.ingredients.values()) {
                 if (ingredient == null || ingredient.status != Ingredient.Status.ACTIVE) continue;
-                String groupName = ingredient.groupName == null || ingredient.groupName.trim().isEmpty()
-                        ? "Khác" : ingredient.groupName.trim();
-                groups.computeIfAbsent(groupName, ignored -> new ArrayList<>()).add(ingredient);
+                boolean represented = groups.values().stream().flatMap(List::stream)
+                        .anyMatch(option -> option.ingredientId == null
+                                && searchViewModel.representsCookingIngredient(option.label, ingredient));
+                if (!represented) {
+                    groups.computeIfAbsent(cookingIngredientGroup(ingredient), ignored -> new ArrayList<>())
+                            .add(new CookingIngredientOption(ingredient.canonicalName, ingredient.ingredientId));
+                }
             }
         }
 
         LinearLayout section = vertical();
         section.setBackground(roundRect(WHITE, BORDER, 16));
         section.setPadding(dp(16), dp(12), dp(16), dp(12));
-        if (!groups.isEmpty()) {
-            int groupIndex = 0;
-            for (Map.Entry<String, List<Ingredient>> group : groups.entrySet()) {
-                addText(section, group.getKey(), 14, TEXT, true,
-                        0, groupIndex++ == 0 ? 0 : 12, 0, 8);
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                for (Ingredient ingredient : group.getValue()) {
-                    addCookingIngredientChip(row, ingredient.canonicalName);
-                }
-                HorizontalScrollView horizontal = new HorizontalScrollView(requireContext());
-                horizontal.setHorizontalScrollBarEnabled(false);
-                horizontal.addView(row);
-                section.addView(horizontal, new LinearLayout.LayoutParams(-1, -2));
-            }
-        } else {
-            String[][] ingredientGroups = {
-                {"Thịt / Hải sản", "Thịt bò", "Thịt lợn", "Thịt gà", "Cá basa"},
-                {"Rau củ", "Cà chua", "Dứa", "Đậu bắp", "Giá đỗ", "Xà lách", "Dưa chuột", "Hành tây", "Hành lá"},
-                {"Trứng / Đậu", "Trứng gà", "Đậu phụ"},
-                {"Gia vị", "Nước mắm", "Tỏi", "Đường", "Hành khô"}
-            };
-            for (int i = 0; i < ingredientGroups.length; i++) {
-                String[] group = ingredientGroups[i];
-                addText(section, group[0], 14, TEXT, true, 0, i == 0 ? 0 : 12, 0, 8);
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                for (int j = 1; j < group.length; j++) addCookingIngredientChip(row, group[j]);
-                HorizontalScrollView horizontal = new HorizontalScrollView(requireContext());
-                horizontal.setHorizontalScrollBarEnabled(false);
-                horizontal.addView(row);
-                section.addView(horizontal, new LinearLayout.LayoutParams(-1, -2));
-            }
+        int groupIndex = 0;
+        for (Map.Entry<String, List<CookingIngredientOption>> group : groups.entrySet()) {
+            addText(section, group.getKey(), 13, TEXT, true,
+                    0, groupIndex++ == 0 ? 0 : 10, 0, 5);
+            FlowLayout chips = new FlowLayout(requireContext());
+            for (CookingIngredientOption option : group.getValue()) addCookingIngredientChip(chips, option);
+            section.addView(chips, new LinearLayout.LayoutParams(-1, -2));
         }
         page.addView(section, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void addCookingIngredientChip(LinearLayout parent, String ingredient) {
-        TextView chip = text(ingredient, 12, TEXT, false);
-        styleCookingIngredientChip(chip, ingredient);
-        chip.setPadding(dp(12), dp(8), dp(12), dp(8));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-        params.rightMargin = dp(8);
+    private String cookingIngredientGroup(Ingredient ingredient) {
+        String sourceGroup = IngredientSuggestionMatcher.normalize(ingredient.groupName);
+        String name = IngredientSuggestionMatcher.normalize(ingredient.canonicalName);
+        // "Cà chua" normalizes to "ca chua", so handle it before the generic fish term "ca".
+        if (name.equals("ca chua")) return "Rau củ";
+        if (sourceGroup.contains("hai san") || sourceGroup.contains("thit")
+                || sourceGroup.contains("protein") || sourceGroup.contains("nguyen lieu chinh")
+                || containsIngredientTerm(name, "ca", "thit", "tom", "muc", "bo", "ga", "heo",
+                        "lon", "suon", "cua", "mang", "luon")) return "Thịt / Hải sản";
+        if (sourceGroup.contains("trung") || sourceGroup.contains("dau")
+                || sourceGroup.contains("egg") || containsIngredientTerm(name, "trung", "dau hu", "dau phu")) {
+            return "Trứng / Đậu";
+        }
+        if (sourceGroup.contains("rau") || sourceGroup.contains("cu")
+                || sourceGroup.contains("vegetable") || sourceGroup.contains("nguyen lieu phu")
+                || containsIngredientTerm(name, "rau", "ca chua", "dua", "dau bap", "gia do",
+                        "xa lach", "dua chuot", "hanh la", "hanh tay", "nam", "cu", "khoai",
+                        "bap cai", "bong cai")) return "Rau củ";
+        if (sourceGroup.contains("gia vi") || sourceGroup.contains("spice")
+                || sourceGroup.contains("condiment") || sourceGroup.contains("nuoc dung")
+                || containsIngredientTerm(name, "me", "nuoc", "toi", "duong", "muoi",
+                        "hanh kho", "tieu", "ot", "giam", "dau an", "sa", "gung")) return "Gia vị";
+        if (!sourceGroup.isEmpty() && !sourceGroup.equals("khac") && !sourceGroup.equals("other")) {
+            return ingredient.groupName.trim();
+        }
+        return "Khác";
+    }
+
+    private boolean containsIngredientTerm(String normalizedName, String... terms) {
+        for (String term : terms) {
+            String normalizedTerm = IngredientSuggestionMatcher.normalize(term);
+            if (normalizedName.equals(normalizedTerm) || normalizedName.startsWith(normalizedTerm + " ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void addCookingIngredientChip(FlowLayout parent, CookingIngredientOption option) {
+        TextView chip = text(option.label, 12, TEXT, false);
+        styleCookingIngredientChip(chip, option);
+        chip.setPadding(dp(11), dp(7), dp(11), dp(7));
+        ViewGroup.MarginLayoutParams params = new ViewGroup.MarginLayoutParams(-2, -2);
+        params.rightMargin = dp(6);
+        params.bottomMargin = dp(4);
         parent.addView(chip, params);
     }
 
-    private void styleCookingIngredientChip(TextView chip, String ingredient) {
-        boolean selected = searchViewModel.isCookingIngredientSelected(ingredient);
+    private void styleCookingIngredientChip(TextView chip, CookingIngredientOption option) {
+        boolean selected = searchViewModel.isCookingIngredientSelected(option.label, option.ingredientId);
         chip.setTextColor(selected ? GREEN : TEXT);
         chip.setTypeface(chip.getTypeface(), selected ? Typeface.BOLD : Typeface.NORMAL);
         chip.setBackground(roundRect(selected ? PALE_GREEN : WHITE, selected ? GREEN : BORDER, 14));
         chip.setOnClickListener(v -> {
-            searchViewModel.toggleCookingIngredient(ingredient);
+            searchViewModel.toggleCookingIngredient(option.label, option.ingredientId);
             render();
         });
+    }
+
+    private static final class CookingIngredientOption {
+        final String label;
+        final String ingredientId;
+
+        CookingIngredientOption(String label, String ingredientId) {
+            this.label = label;
+            this.ingredientId = ingredientId;
+        }
     }
 
     private String pantryAmountLabel(PantryIngredient ingredient) {
@@ -1568,8 +1608,8 @@ public final class DiscoverFragment extends Fragment {
         LinearLayout page = vertical();
         page.setPadding(dp(24), dp(8), dp(24), dp(24));
         addBackTitle(page, "Món gợi ý phù hợp");
-        Set<String> available = searchViewModel.getSelectedCookingIngredients();
-        if (available.isEmpty()) {
+        searchViewModel.updateCookingPantry(pantryViewModel.getItems());
+        if (searchViewModel.selectedCookingIngredientCount() == 0) {
             addEmptyCard(
                     page,
                     "Chưa chọn nguyên liệu",
@@ -2021,5 +2061,85 @@ public final class DiscoverFragment extends Fragment {
         field.setPadding(dp(15), dp(10), dp(15), dp(10));
         if (minHeight > 0) field.setHeight(dp(minHeight));
         return field;
+    }
+
+    /** Lightweight wrapping layout for ingredient chips; no extra UI dependency required. */
+    private static final class FlowLayout extends ViewGroup {
+        FlowLayout(android.content.Context context) { super(context); }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            int availableWidth = Math.max(0, width - getPaddingLeft() - getPaddingRight());
+            int x = 0;
+            int y = 0;
+            int lineHeight = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                measureChild(child, widthMeasureSpec, heightMeasureSpec);
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                int childWidth = child.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+                int childHeight = child.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+                if (x > 0 && x + childWidth > availableWidth) {
+                    y += lineHeight;
+                    x = 0;
+                    lineHeight = 0;
+                }
+                x += childWidth;
+                lineHeight = Math.max(lineHeight, childHeight);
+            }
+            y += lineHeight;
+            setMeasuredDimension(
+                    resolveSize(width, widthMeasureSpec),
+                    resolveSize(y + getPaddingTop() + getPaddingBottom(), heightMeasureSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int availableWidth = right - left - getPaddingLeft() - getPaddingRight();
+            int x = getPaddingLeft();
+            int y = getPaddingTop();
+            int lineHeight = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                int childWidth = child.getMeasuredWidth();
+                int childHeight = child.getMeasuredHeight();
+                int occupiedWidth = childWidth + lp.leftMargin + lp.rightMargin;
+                int occupiedHeight = childHeight + lp.topMargin + lp.bottomMargin;
+                if (x > getPaddingLeft() && x - getPaddingLeft() + occupiedWidth > availableWidth) {
+                    x = getPaddingLeft();
+                    y += lineHeight;
+                    lineHeight = 0;
+                }
+                int childLeft = x + lp.leftMargin;
+                int childTop = y + lp.topMargin;
+                child.layout(childLeft, childTop, childLeft + childWidth, childTop + childHeight);
+                x += occupiedWidth;
+                lineHeight = Math.max(lineHeight, occupiedHeight);
+            }
+        }
+
+        @Override
+        protected LayoutParams generateDefaultLayoutParams() {
+            return new MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        }
+
+        @Override
+        public LayoutParams generateLayoutParams(android.util.AttributeSet attrs) {
+            return new MarginLayoutParams(getContext(), attrs);
+        }
+
+        @Override
+        protected LayoutParams generateLayoutParams(LayoutParams params) {
+            return new MarginLayoutParams(params);
+        }
+
+        @Override
+        protected boolean checkLayoutParams(LayoutParams params) {
+            return params instanceof MarginLayoutParams;
+        }
     }
 }
