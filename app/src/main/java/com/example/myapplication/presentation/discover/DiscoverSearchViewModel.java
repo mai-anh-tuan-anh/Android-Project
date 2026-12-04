@@ -471,8 +471,8 @@ public final class DiscoverSearchViewModel extends ViewModel {
         if (allRecipes == null) return Collections.emptyList();
         List<Recipe> results = new ArrayList<>();
         String normQuery = normalize(searchQuery);
-        String normInclude = normalize(includeIngredient);
-        String normExclude = normalize(excludeIngredient);
+        List<String> includeTerms = ingredientFilterTerms(includeIngredient);
+        List<String> excludeTerms = ingredientFilterTerms(excludeIngredient);
 
         for (Recipe recipe : allRecipes) {
             // 1. Query match (title, category, or ingredients)
@@ -492,7 +492,9 @@ public final class DiscoverSearchViewModel extends ViewModel {
                         break;
                     }
                 }
-                if (!matchTitle && !matchCategory && !matchIngredient) {
+                boolean matchQuick = normQuery.equals("mon nhanh")
+                        && recipe.durationMinutes >= 0 && recipe.durationMinutes <= 30;
+                if (!matchTitle && !matchCategory && !matchIngredient && !matchQuick) {
                     continue;
                 }
             }
@@ -516,8 +518,8 @@ public final class DiscoverSearchViewModel extends ViewModel {
             }
 
             // 5. Included ingredient filter
-            if (!normInclude.isEmpty()) {
-                boolean hasIncluded = containsExactIngredient(recipe, normInclude);
+            if (!includeTerms.isEmpty()) {
+                boolean hasIncluded = includeTerms.stream().allMatch(term -> containsExactIngredient(recipe, term));
                 // An incomplete list cannot prove that a recipe does not contain the
                 // requested ingredient. Keep it as a possible match; the UI marks it
                 // so the result is not presented as confirmed.
@@ -527,8 +529,8 @@ public final class DiscoverSearchViewModel extends ViewModel {
             }
 
             // 6. Excluded ingredient filter
-            if (!normExclude.isEmpty()) {
-                boolean hasExcluded = containsExactIngredient(recipe, normExclude);
+            if (!excludeTerms.isEmpty()) {
+                boolean hasExcluded = excludeTerms.stream().anyMatch(term -> containsExactIngredient(recipe, term));
                 // Exclusion is safety-sensitive: an incomplete ingredient list cannot
                 // confirm that the excluded ingredient is absent.
                 if (hasExcluded || !recipe.ingredientListComplete) {
@@ -539,6 +541,15 @@ public final class DiscoverSearchViewModel extends ViewModel {
             results.add(recipe);
         }
         return results;
+    }
+
+    private List<String> ingredientFilterTerms(String input) {
+        List<String> terms = new ArrayList<>();
+        for (String token : input.split("[,;]")) {
+            String term = normalize(token);
+            if (!term.isEmpty()) terms.add(term);
+        }
+        return terms;
     }
 
     private boolean containsExactIngredient(Recipe recipe, String normalizedIngredient) {
