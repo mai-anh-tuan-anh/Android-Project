@@ -5,6 +5,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
 import com.example.myapplication.domain.catalog.IngredientSuggestionMatcher;
+import com.example.myapplication.domain.catalog.RecipeSearchQuery;
 import com.example.myapplication.domain.model.Ingredient;
 import com.example.myapplication.domain.model.PantryIngredient;
 import com.example.myapplication.domain.model.Recipe;
@@ -471,31 +472,16 @@ public final class DiscoverSearchViewModel extends ViewModel {
         if (allRecipes == null) return Collections.emptyList();
         List<Recipe> results = new ArrayList<>();
         String normQuery = normalize(searchQuery);
-        // A broad vegetable search is for dishes and categories, not incidental garnishes.
-        boolean vegetableDishQuery = normQuery.equals("rau") || normQuery.equals("mon rau");
+        RecipeSearchQuery query = new RecipeSearchQuery(searchQuery);
         List<String> includeTerms = ingredientFilterTerms(includeIngredient);
         List<String> excludeTerms = ingredientFilterTerms(excludeIngredient);
 
         for (Recipe recipe : allRecipes) {
-            // 1. Query match (title, category, or ingredients)
-            if (!normQuery.isEmpty()) {
-                boolean matchTitle = normalize(recipe.title).contains(normQuery);
-                boolean matchCategory = false;
-                for (String cat : recipe.categories) {
-                    if (normalize(cat).contains(normQuery)) {
-                        matchCategory = true;
-                        break;
-                    }
-                }
-                boolean matchIngredient = false;
-                if (!vegetableDishQuery) {
-                    for (String ing : recipe.ingredients) {
-                        if (normalize(ing).contains(normQuery)) {
-                            matchIngredient = true;
-                            break;
-                        }
-                    }
-                }
+            if (!query.isEmpty()) {
+                boolean matchTitle = query.matches(recipe.title);
+                boolean matchCategory = recipe.categories.stream().anyMatch(query::matchesCategory);
+                boolean matchIngredient = query.searchesIngredients()
+                        && recipe.ingredients.stream().anyMatch(query::matches);
                 boolean matchQuick = normQuery.equals("mon nhanh")
                         && recipe.durationMinutes >= 0 && recipe.durationMinutes <= 30;
                 if (!matchTitle && !matchCategory && !matchIngredient && !matchQuick) {
