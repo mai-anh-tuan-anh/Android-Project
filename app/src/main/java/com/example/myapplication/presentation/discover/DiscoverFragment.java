@@ -204,7 +204,8 @@ public final class DiscoverFragment extends Fragment {
                         value -> {
                             if (value != null
                                     && !value.loading
-                                    && screen == Screen.WHAT_TO_COOK_INGREDIENTS) render();
+                                    && (screen == Screen.WHAT_TO_COOK_INGREDIENTS
+                                            || screen == Screen.WHAT_TO_COOK_RESULTS)) render();
                         });
         PantryViewModel.PantryState pantryState = pantryViewModel.pantryState().getValue();
         if (pantryState == null || (pantryState.loading && pantryState.items.isEmpty())) {
@@ -1304,6 +1305,7 @@ public final class DiscoverFragment extends Fragment {
                 10);
         PantryViewModel.PantryState currentPantryState = pantryViewModel.pantryState().getValue();
         List<PantryIngredient> pantryItems = pantryViewModel.getItems();
+        searchViewModel.updateCookingPantry(pantryItems);
         if (pantryItems.isEmpty()) {
             if (currentPantryState != null && currentPantryState.loading) {
                 addEmptyCard(page, "Đang tải Tủ nguyên liệu", "Danh sách sẽ xuất hiện ngay khi tải xong.", null);
@@ -1325,15 +1327,11 @@ public final class DiscoverFragment extends Fragment {
             pantrySection.setBackground(roundRect(WHITE, BORDER, 16));
             pantrySection.setPadding(dp(12), dp(4), dp(12), dp(4));
             int visibleCount = 0;
+            long now = System.currentTimeMillis();
             for (PantryIngredient ingredient : pantryItems) {
-                if (ingredient == null
-                        || ingredient.name == null
-                        || ingredient.name.trim().isEmpty()
-                        || "EXPIRED".equals(pantryViewModel.expiryState(ingredient.expiryDate))) {
-                    continue;
-                }
+                if (!searchViewModel.isUsableCookingPantryItem(ingredient, now)) continue;
                 visibleCount++;
-                boolean selected = searchViewModel.isCookingIngredientSelected(ingredient.name);
+                boolean selected = searchViewModel.isPantryIngredientSelected(ingredient);
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -1352,7 +1350,7 @@ public final class DiscoverFragment extends Fragment {
                 toggleParams.leftMargin = dp(8);
                 row.addView(toggle, toggleParams);
                 row.setOnClickListener(v -> {
-                    searchViewModel.toggleCookingIngredient(ingredient.name);
+                    searchViewModel.togglePantryIngredient(ingredient);
                     render();
                 });
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1374,12 +1372,12 @@ public final class DiscoverFragment extends Fragment {
             }
         }
 
-        Set<String> selectedIngredients = searchViewModel.getSelectedCookingIngredients();
+        int selectedCount = searchViewModel.selectedCookingIngredientCount();
         addText(
                 page,
-                selectedIngredients.isEmpty()
+                selectedCount == 0
                         ? "Chưa chọn nguyên liệu"
-                        : "Đã chọn " + selectedIngredients.size() + " nguyên liệu",
+                        : "Đã chọn " + selectedCount + " nguyên liệu",
                 13,
                 MUTED,
                 false,
@@ -1387,7 +1385,7 @@ public final class DiscoverFragment extends Fragment {
                 12,
                 0,
                 0);
-        if (!selectedIngredients.isEmpty()) {
+        if (selectedCount > 0) {
             TextView clearSelection = text("Bỏ chọn tất cả", 12, GREEN, true);
             clearSelection.setPadding(0, dp(6), 0, dp(4));
             clearSelection.setOnClickListener(v -> {
@@ -1426,74 +1424,112 @@ public final class DiscoverFragment extends Fragment {
                     13, MUTED, false, 0, 0, 0, 12);
         }
 
-        Map<String, List<Ingredient>> groups = new LinkedHashMap<>();
+        String[][] defaults = {
+            {"Thịt / Hải sản", "Thịt bò", "Thịt lợn", "Thịt gà", "Cá basa"},
+            {"Rau củ", "Cà chua", "Dứa", "Đậu bắp", "Giá đỗ", "Xà lách"},
+            {"Trứng / Đậu", "Trứng gà", "Đậu phụ"},
+            {"Gia vị", "Nước mắm", "Tỏi", "Đường", "Hành khô"}
+        };
+        Map<String, List<CookingIngredientOption>> groups = new LinkedHashMap<>();
+        for (String[] group : defaults) {
+            List<CookingIngredientOption> options = new ArrayList<>();
+            for (int i = 1; i < group.length; i++) options.add(new CookingIngredientOption(group[i], null));
+            groups.put(group[0], options);
+        }
         if (homeCatalog != null) {
             for (Ingredient ingredient : homeCatalog.ingredients.values()) {
                 if (ingredient == null || ingredient.status != Ingredient.Status.ACTIVE) continue;
-                String groupName = ingredient.groupName == null || ingredient.groupName.trim().isEmpty()
-                        ? "Khác" : ingredient.groupName.trim();
-                groups.computeIfAbsent(groupName, ignored -> new ArrayList<>()).add(ingredient);
+                boolean represented = groups.values().stream().flatMap(List::stream)
+                        .anyMatch(option -> option.ingredientId == null
+                                && searchViewModel.representsCookingIngredient(option.label, ingredient));
+                if (!represented) {
+                    groups.computeIfAbsent(cookingIngredientGroup(ingredient), ignored -> new ArrayList<>())
+                            .add(new CookingIngredientOption(ingredient.canonicalName, ingredient.ingredientId));
+                }
             }
         }
 
         LinearLayout section = vertical();
         section.setBackground(roundRect(WHITE, BORDER, 16));
         section.setPadding(dp(16), dp(12), dp(16), dp(12));
-        if (!groups.isEmpty()) {
-            int groupIndex = 0;
-            for (Map.Entry<String, List<Ingredient>> group : groups.entrySet()) {
-                addText(section, group.getKey(), 14, TEXT, true,
-                        0, groupIndex++ == 0 ? 0 : 12, 0, 8);
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                for (Ingredient ingredient : group.getValue()) {
-                    addCookingIngredientChip(row, ingredient.canonicalName);
-                }
-                HorizontalScrollView horizontal = new HorizontalScrollView(requireContext());
-                horizontal.setHorizontalScrollBarEnabled(false);
-                horizontal.addView(row);
-                section.addView(horizontal, new LinearLayout.LayoutParams(-1, -2));
-            }
-        } else {
-            String[][] ingredientGroups = {
-                {"Thịt / Hải sản", "Thịt bò", "Thịt lợn", "Thịt gà", "Cá basa"},
-                {"Rau củ", "Cà chua", "Dứa", "Đậu bắp", "Giá đỗ", "Xà lách", "Dưa chuột", "Hành tây", "Hành lá"},
-                {"Trứng / Đậu", "Trứng gà", "Đậu phụ"},
-                {"Gia vị", "Nước mắm", "Tỏi", "Đường", "Hành khô"}
-            };
-            for (int i = 0; i < ingredientGroups.length; i++) {
-                String[] group = ingredientGroups[i];
-                addText(section, group[0], 14, TEXT, true, 0, i == 0 ? 0 : 12, 0, 8);
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                for (int j = 1; j < group.length; j++) addCookingIngredientChip(row, group[j]);
-                HorizontalScrollView horizontal = new HorizontalScrollView(requireContext());
-                horizontal.setHorizontalScrollBarEnabled(false);
-                horizontal.addView(row);
-                section.addView(horizontal, new LinearLayout.LayoutParams(-1, -2));
-            }
+        int groupIndex = 0;
+        for (Map.Entry<String, List<CookingIngredientOption>> group : groups.entrySet()) {
+            addText(section, group.getKey(), 13, TEXT, true,
+                    0, groupIndex++ == 0 ? 0 : 10, 0, 5);
+            FlowLayout chips = new FlowLayout(requireContext());
+            for (CookingIngredientOption option : group.getValue()) addCookingIngredientChip(chips, option);
+            section.addView(chips, new LinearLayout.LayoutParams(-1, -2));
         }
         page.addView(section, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void addCookingIngredientChip(LinearLayout parent, String ingredient) {
-        TextView chip = text(ingredient, 12, TEXT, false);
-        styleCookingIngredientChip(chip, ingredient);
-        chip.setPadding(dp(12), dp(8), dp(12), dp(8));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
-        params.rightMargin = dp(8);
+    private String cookingIngredientGroup(Ingredient ingredient) {
+        String sourceGroup = IngredientSuggestionMatcher.normalize(ingredient.groupName);
+        String name = IngredientSuggestionMatcher.normalize(ingredient.canonicalName);
+        // "Cà chua" normalizes to "ca chua", so handle it before the generic fish term "ca".
+        if (name.equals("ca chua")) return "Rau củ";
+        if (sourceGroup.contains("hai san") || sourceGroup.contains("thit")
+                || sourceGroup.contains("protein") || sourceGroup.contains("nguyen lieu chinh")
+                || containsIngredientTerm(name, "ca", "thit", "tom", "muc", "bo", "ga", "heo",
+                        "lon", "suon", "cua", "mang", "luon")) return "Thịt / Hải sản";
+        if (sourceGroup.contains("trung") || sourceGroup.contains("dau")
+                || sourceGroup.contains("egg") || containsIngredientTerm(name, "trung", "dau hu", "dau phu")) {
+            return "Trứng / Đậu";
+        }
+        if (sourceGroup.contains("rau") || sourceGroup.contains("cu")
+                || sourceGroup.contains("vegetable") || sourceGroup.contains("nguyen lieu phu")
+                || containsIngredientTerm(name, "rau", "ca chua", "dua", "dau bap", "gia do",
+                        "xa lach", "dua chuot", "hanh la", "hanh tay", "nam", "cu", "khoai",
+                        "bap cai", "bong cai")) return "Rau củ";
+        if (sourceGroup.contains("gia vi") || sourceGroup.contains("spice")
+                || sourceGroup.contains("condiment") || sourceGroup.contains("nuoc dung")
+                || containsIngredientTerm(name, "me", "nuoc", "toi", "duong", "muoi",
+                        "hanh kho", "tieu", "ot", "giam", "dau an", "sa", "gung")) return "Gia vị";
+        if (!sourceGroup.isEmpty() && !sourceGroup.equals("khac") && !sourceGroup.equals("other")) {
+            return ingredient.groupName.trim();
+        }
+        return "Khác";
+    }
+
+    private boolean containsIngredientTerm(String normalizedName, String... terms) {
+        for (String term : terms) {
+            String normalizedTerm = IngredientSuggestionMatcher.normalize(term);
+            if (normalizedName.equals(normalizedTerm) || normalizedName.startsWith(normalizedTerm + " ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void addCookingIngredientChip(FlowLayout parent, CookingIngredientOption option) {
+        TextView chip = text(option.label, 12, TEXT, false);
+        styleCookingIngredientChip(chip, option);
+        chip.setPadding(dp(11), dp(7), dp(11), dp(7));
+        ViewGroup.MarginLayoutParams params = new ViewGroup.MarginLayoutParams(-2, -2);
+        params.rightMargin = dp(6);
+        params.bottomMargin = dp(4);
         parent.addView(chip, params);
     }
 
-    private void styleCookingIngredientChip(TextView chip, String ingredient) {
-        boolean selected = searchViewModel.isCookingIngredientSelected(ingredient);
+    private void styleCookingIngredientChip(TextView chip, CookingIngredientOption option) {
+        boolean selected = searchViewModel.isCookingIngredientSelected(option.label, option.ingredientId);
         chip.setTextColor(selected ? GREEN : TEXT);
         chip.setTypeface(chip.getTypeface(), selected ? Typeface.BOLD : Typeface.NORMAL);
         chip.setBackground(roundRect(selected ? PALE_GREEN : WHITE, selected ? GREEN : BORDER, 14));
         chip.setOnClickListener(v -> {
-            searchViewModel.toggleCookingIngredient(ingredient);
+            searchViewModel.toggleCookingIngredient(option.label, option.ingredientId);
             render();
         });
+    }
+
+    private static final class CookingIngredientOption {
+        final String label;
+        final String ingredientId;
+
+        CookingIngredientOption(String label, String ingredientId) {
+            this.label = label;
+            this.ingredientId = ingredientId;
+        }
     }
 
     private String pantryAmountLabel(PantryIngredient ingredient) {
@@ -1568,8 +1604,8 @@ public final class DiscoverFragment extends Fragment {
         LinearLayout page = vertical();
         page.setPadding(dp(24), dp(8), dp(24), dp(24));
         addBackTitle(page, "Món gợi ý phù hợp");
-        Set<String> available = searchViewModel.getSelectedCookingIngredients();
-        if (available.isEmpty()) {
+        searchViewModel.updateCookingPantry(pantryViewModel.getItems());
+        if (searchViewModel.selectedCookingIngredientCount() == 0) {
             addEmptyCard(
                     page,
                     "Chưa chọn nguyên liệu",
@@ -2021,5 +2057,85 @@ public final class DiscoverFragment extends Fragment {
         field.setPadding(dp(15), dp(10), dp(15), dp(10));
         if (minHeight > 0) field.setHeight(dp(minHeight));
         return field;
+    }
+
+    /** Lightweight wrapping layout for ingredient chips; no extra UI dependency required. */
+    private static final class FlowLayout extends ViewGroup {
+        FlowLayout(android.content.Context context) { super(context); }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            int availableWidth = Math.max(0, width - getPaddingLeft() - getPaddingRight());
+            int x = 0;
+            int y = 0;
+            int lineHeight = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                measureChild(child, widthMeasureSpec, heightMeasureSpec);
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                int childWidth = child.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+                int childHeight = child.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+                if (x > 0 && x + childWidth > availableWidth) {
+                    y += lineHeight;
+                    x = 0;
+                    lineHeight = 0;
+                }
+                x += childWidth;
+                lineHeight = Math.max(lineHeight, childHeight);
+            }
+            y += lineHeight;
+            setMeasuredDimension(
+                    resolveSize(width, widthMeasureSpec),
+                    resolveSize(y + getPaddingTop() + getPaddingBottom(), heightMeasureSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int availableWidth = right - left - getPaddingLeft() - getPaddingRight();
+            int x = getPaddingLeft();
+            int y = getPaddingTop();
+            int lineHeight = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                int childWidth = child.getMeasuredWidth();
+                int childHeight = child.getMeasuredHeight();
+                int occupiedWidth = childWidth + lp.leftMargin + lp.rightMargin;
+                int occupiedHeight = childHeight + lp.topMargin + lp.bottomMargin;
+                if (x > getPaddingLeft() && x - getPaddingLeft() + occupiedWidth > availableWidth) {
+                    x = getPaddingLeft();
+                    y += lineHeight;
+                    lineHeight = 0;
+                }
+                int childLeft = x + lp.leftMargin;
+                int childTop = y + lp.topMargin;
+                child.layout(childLeft, childTop, childLeft + childWidth, childTop + childHeight);
+                x += occupiedWidth;
+                lineHeight = Math.max(lineHeight, occupiedHeight);
+            }
+        }
+
+        @Override
+        protected LayoutParams generateDefaultLayoutParams() {
+            return new MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        }
+
+        @Override
+        public LayoutParams generateLayoutParams(android.util.AttributeSet attrs) {
+            return new MarginLayoutParams(getContext(), attrs);
+        }
+
+        @Override
+        protected LayoutParams generateLayoutParams(LayoutParams params) {
+            return new MarginLayoutParams(params);
+        }
+
+        @Override
+        protected boolean checkLayoutParams(LayoutParams params) {
+            return params instanceof MarginLayoutParams;
+        }
     }
 }
