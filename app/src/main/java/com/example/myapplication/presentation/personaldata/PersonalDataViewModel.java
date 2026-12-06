@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel;
 
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.model.RecipeCollection;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 import com.example.myapplication.domain.repository.PersonalDataRepository;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository;
 
@@ -80,7 +81,7 @@ public final class PersonalDataViewModel extends ViewModel {
 
     private void loadPersonalData(List<Recipe> knownRecipes) {
         try {
-            List<Recipe> loadedFavorites = repository.getFavorites();
+            List<Recipe> loadedFavorites = deduplicateBusinessRecipes(repository.getFavorites());
             List<Recipe> loadedHistory = repository.getHistory();
             List<RecipeCollection> loadedCollections = repository.getCollections();
             Map<Long, List<Recipe>> loadedCollectionRecipes = new HashMap<>();
@@ -98,7 +99,7 @@ public final class PersonalDataViewModel extends ViewModel {
             notes = loadedNotes;
             catalogRecipes = loadedCatalog;
             favoriteIds.clear();
-            for (Recipe recipe : favorites) favoriteIds.add(recipe.id);
+            for (Recipe recipe : favorites) favoriteIds.add(RecipeIdResolver.canonicalId(recipe.id));
             loaded = true;
             personalDataState.postValue(snapshot(false, null));
         } catch (RuntimeException error) {
@@ -116,9 +117,24 @@ public final class PersonalDataViewModel extends ViewModel {
         return new PersonalDataState(favorites, history, collections, collectionRecipes, notes, loading, error);
     }
 
+    private static List<Recipe> deduplicateBusinessRecipes(List<Recipe> recipes) {
+        Map<String, Recipe> unique = new LinkedHashMap<>();
+        if (recipes == null) return new ArrayList<>();
+        for (Recipe recipe : recipes) {
+            if (recipe == null || recipe.id == null) continue;
+            String canonicalId = RecipeIdResolver.canonicalId(recipe.id);
+            Recipe existing = unique.get(canonicalId);
+            if (existing == null || canonicalId.equals(recipe.id)) unique.put(canonicalId, recipe);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
     public void addFavorite(Recipe recipe) {
-        if (recipe == null || favoriteIds.contains(recipe.id)) return;
-        favoriteIds.add(recipe.id);
+        if (recipe == null || recipe.id == null) return;
+        String canonicalId = RecipeIdResolver.canonicalId(recipe.id);
+        if (favoriteIds.contains(canonicalId)) return;
+        favoriteIds.add(canonicalId);
+        favorites.removeIf(item -> RecipeIdResolver.sameRecipe(item.id, recipe.id));
         favorites.add(0, recipe);
         publishLocalState();
         ioExecutor.execute(() -> {
@@ -128,8 +144,8 @@ public final class PersonalDataViewModel extends ViewModel {
     }
 
     public void removeFavorite(String recipeId) {
-        if (recipeId == null || !favoriteIds.remove(recipeId)) return;
-        favorites.removeIf(recipe -> recipeId.equals(recipe.id));
+        if (recipeId == null || !favoriteIds.remove(RecipeIdResolver.canonicalId(recipeId))) return;
+        favorites.removeIf(recipe -> RecipeIdResolver.sameRecipe(recipe.id, recipeId));
         publishLocalState();
         ioExecutor.execute(() -> {
             try { repository.removeFavorite(recipeId); loadPersonalData(Collections.emptyList()); }
@@ -137,21 +153,26 @@ public final class PersonalDataViewModel extends ViewModel {
         });
     }
 
-    public boolean isFavorite(String recipeId) { return recipeId != null && favoriteIds.contains(recipeId); }
+    public boolean isFavorite(String recipeId) {
+        return recipeId != null && favoriteIds.contains(RecipeIdResolver.canonicalId(recipeId));
+    }
     public List<Recipe> getFavorites() { return new ArrayList<>(favorites); }
     public List<Recipe> getHistory() { return new ArrayList<>(history); }
 
     public Recipe findSavedRecipe(String id) {
-        for (Recipe recipe : favorites) if (recipe.id.equals(id)) return recipe;
-        for (Recipe recipe : history) if (recipe.id.equals(id)) return recipe;
+        for (Recipe recipe : favorites) if (RecipeIdResolver.sameRecipe(recipe.id, id)) return recipe;
+        for (Recipe recipe : history) if (RecipeIdResolver.sameRecipe(recipe.id, id)) return recipe;
         for (List<Recipe> recipes : collectionRecipes.values()) {
-            for (Recipe recipe : recipes) if (recipe.id.equals(id)) return recipe;
+            for (Recipe recipe : recipes) if (RecipeIdResolver.sameRecipe(recipe.id, id)) return recipe;
         }
         return null;
     }
 
     /** Returns only a locally cached, currently available catalog recipe; performs no main-thread I/O. */
-    public Recipe findCatalogRecipe(String id) { return catalogRecipes.get(id); }
+    public Recipe findCatalogRecipe(String id) {
+        Recipe exact = catalogRecipes.get(id);
+        return exact != null || id == null ? exact : catalogRecipes.get(RecipeIdResolver.canonicalId(id));
+    }
 
     /** Refreshes only the optional recipe details; catalog failure must not block local personal data. */
     public void refreshCatalog() {
@@ -178,7 +199,7 @@ public final class PersonalDataViewModel extends ViewModel {
 
     public void recordViewedRecipe(Recipe recipe) {
         if (recipe == null) return;
-        history.removeIf(item -> recipe.id.equals(item.id));
+        history.removeIf(item -> RecipeIdResolver.sameRecipe(item.id, recipe.id));
         history.add(0, recipe);
         if (history.size() > 10) history = new ArrayList<>(history.subList(0, 10));
         publishLocalState();

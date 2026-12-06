@@ -16,6 +16,7 @@ import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -290,16 +291,24 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     }
 
     public void addFavorite(Recipe recipe) {
+        if (recipe == null || recipe.id == null || recipe.id.trim().isEmpty() || isFavorite(recipe.id)) return;
         SQLiteDatabase db = getWritableDatabase();
         addFavorite(db, recipe);
     }
 
     public void removeFavorite(String recipeId) {
-        getWritableDatabase().delete("Favorite", "recipeId=?", new String[]{recipeId});
+        if (recipeId == null) return;
+        String[] ids = relatedRecipeIds(recipeId);
+        SQLiteDatabase db = getWritableDatabase();
+        if (ids.length == 2) db.delete("Favorite", "recipeId IN (?,?)", ids);
+        else db.delete("Favorite", "recipeId=?", ids);
     }
 
     public boolean isFavorite(String recipeId) {
-        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT 1 FROM Favorite WHERE recipeId=?", new String[]{recipeId})) {
+        if (recipeId == null) return false;
+        String[] ids = relatedRecipeIds(recipeId);
+        String selection = ids.length == 2 ? "recipeId IN (?,?)" : "recipeId=?";
+        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT 1 FROM Favorite WHERE " + selection, ids)) {
             return cursor.moveToFirst();
         }
     }
@@ -310,8 +319,19 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
 
     public List<Recipe> getHistory() {
         deleteExpiredHistory(getWritableDatabase());
-        return readRecipes("SELECT recipeId,title,imageRes,duration,difficulty FROM RecipeViewHistory " +
-                "ORDER BY viewedAt DESC, rowid DESC LIMIT 10");
+        LinkedHashMap<String, Recipe> latestByRecipe = new LinkedHashMap<>();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT recipeId,title,imageRes,duration,difficulty FROM RecipeViewHistory " +
+                        "ORDER BY viewedAt DESC,rowid DESC", null)) {
+            while (cursor.moveToNext()) {
+                String recipeId = cursor.getString(0);
+                String businessId = RecipeIdResolver.canonicalId(recipeId);
+                latestByRecipe.putIfAbsent(businessId, new Recipe(recipeId, cursor.getString(1),
+                        cursor.getString(2), cursor.getString(3), cursor.getString(4)));
+                if (latestByRecipe.size() == 10) break;
+            }
+        }
+        return new ArrayList<>(latestByRecipe.values());
     }
 
     private static void deleteExpiredHistory(SQLiteDatabase db) {
@@ -326,13 +346,49 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         try {
             deleteExpiredHistory(db);
             ContentValues value = recipeValues(recipe);
+            String existingId = findHistoryIdForSameRecipe(db, recipe.id);
+            if (existingId != null) value.put("recipeId", existingId);
             value.put("viewedAt", System.currentTimeMillis());
             db.insertWithOnConflict("RecipeViewHistory", null, value, SQLiteDatabase.CONFLICT_REPLACE);
-            db.delete("RecipeViewHistory", "recipeId NOT IN (" +
-                    "SELECT recipeId FROM RecipeViewHistory ORDER BY viewedAt DESC, rowid DESC LIMIT 10)", null);
+            pruneHistoryToTenRecipes(db);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
+        }
+    }
+
+    private static String[] relatedRecipeIds(String recipeId) {
+        if (RecipeIdResolver.sameRecipe(recipeId, RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP)) {
+            return new String[]{RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP,
+                    RecipeIdResolver.CATALOG_SOUR_FISH_SOUP};
+        }
+        return new String[]{recipeId};
+    }
+
+    private static String findHistoryIdForSameRecipe(SQLiteDatabase db, String recipeId) {
+        String[] ids = relatedRecipeIds(recipeId);
+        String selection = ids.length == 2 ? "recipeId IN (?,?)" : "recipeId=?";
+        try (Cursor cursor = db.rawQuery("SELECT recipeId FROM RecipeViewHistory WHERE " + selection
+                + " ORDER BY viewedAt DESC,rowid DESC LIMIT 1", ids)) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
+        }
+    }
+
+    private static void pruneHistoryToTenRecipes(SQLiteDatabase db) {
+        Set<String> allowedBusinessIds = new HashSet<>();
+        List<String> rowsToRemove = new ArrayList<>();
+        try (Cursor cursor = db.rawQuery("SELECT recipeId FROM RecipeViewHistory " +
+                "ORDER BY viewedAt DESC,rowid DESC", null)) {
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0);
+                String businessId = RecipeIdResolver.canonicalId(id);
+                if (allowedBusinessIds.contains(businessId)) continue;
+                if (allowedBusinessIds.size() < 10) allowedBusinessIds.add(businessId);
+                else rowsToRemove.add(id);
+            }
+        }
+        for (String id : rowsToRemove) {
+            db.delete("RecipeViewHistory", "recipeId=?", new String[]{id});
         }
     }
 
@@ -414,8 +470,22 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     }
 
     public String getNote(String recipeId) {
-        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT note FROM RecipeNote WHERE recipeId=?", new String[]{recipeId})) {
-            return cursor.moveToFirst() ? cursor.getString(0) : "";
+        if (recipeId == null) return "";
+        String exact = readNoteForId(recipeId);
+        if (exact != null) return exact;
+        if (!RecipeIdResolver.sameRecipe(recipeId, RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP)) return "";
+        for (String relatedId : relatedRecipeIds(recipeId)) {
+            if (recipeId.equals(relatedId)) continue;
+            String related = readNoteForId(relatedId);
+            if (related != null) return related;
+        }
+        return "";
+    }
+
+    private String readNoteForId(String recipeId) {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT note FROM RecipeNote WHERE recipeId=?", new String[]{recipeId})) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
         }
     }
 
