@@ -1,6 +1,7 @@
 package com.example.myapplication.data.local.database;
 
 import com.example.myapplication.domain.model.*;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -715,10 +716,17 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     public List<CookingLogEntry> getCookingLogs(String recipeId) {
         List<CookingLogEntry> logs = new ArrayList<>();
         if (recipeId == null) return logs;
+        boolean linkedRecipe = RecipeIdResolver.sameRecipe(recipeId,
+                RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP);
+        String selection = linkedRecipe ? "recipeId IN (?,?)" : "recipeId=?";
+        String[] args = linkedRecipe
+                ? new String[]{RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP,
+                        RecipeIdResolver.CATALOG_SOUR_FISH_SOUP}
+                : new String[]{recipeId};
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT logId,recipeId,title,imageRes,cookedAt,servings,actualDurationMinutes,rating," +
-                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog " +
-                        "WHERE recipeId=? ORDER BY cookedAt DESC,createdAt DESC", new String[]{recipeId})) {
+                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog WHERE " +
+                        selection + " ORDER BY cookedAt DESC,createdAt DESC", args)) {
             while (cursor.moveToNext()) logs.add(readCookingLog(cursor));
         }
         return logs;
@@ -764,35 +772,61 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         if (recipe == null || recipe.id == null || recipe.id.trim().isEmpty()) return false;
         if (servings < 1 || servings > 999 || (actualDurationMinutes != null && actualDurationMinutes < 1)
                 || (rating != null && (rating < 1 || rating > 5))) return false;
-        CookingLogEntry sessionLog = sourceSessionId == null ? null : getCookingLogBySession(sourceSessionId);
-        if (logId == null && sessionLog != null) logId = sessionLog.id;
-        String id = logId == null ? java.util.UUID.randomUUID().toString() : logId;
-        long now = System.currentTimeMillis();
-        ContentValues values = new ContentValues();
-        values.put("logId", id);
-        values.put("recipeId", recipe.id);
-        values.put("title", recipe.title);
-        values.put("imageRes", recipe.imageName);
-        values.put("cookedAt", cookedAt);
-        values.put("servings", servings);
-        if (actualDurationMinutes == null) values.putNull("actualDurationMinutes");
-        else values.put("actualDurationMinutes", actualDurationMinutes);
-        if (rating == null) values.putNull("rating"); else values.put("rating", rating);
-        values.put("adjustmentNote", cleanDisplayValue(adjustmentNote));
-        values.put("photoLocalPath", photoLocalPath == null ? "" : photoLocalPath);
-        if (sourceSessionId != null) values.put("sourceSessionId", sourceSessionId);
-        else if (logId == null) values.putNull("sourceSessionId");
-        if (logId == null) values.put("createdAt", now);
-        else {
-            CookingLogEntry existing = getCookingLog(logId);
-            if (existing == null) return false;
-            values.put("createdAt", existing.createdAt);
-            if (sourceSessionId == null && existing.sourceSessionId != null)
-                values.put("sourceSessionId", existing.sourceSessionId);
+        String cleanSessionId = sourceSessionId == null || sourceSessionId.trim().isEmpty()
+                ? null : sourceSessionId.trim();
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (cleanSessionId != null) {
+                CookingLogEntry existingSessionLog = getCookingLogBySession(cleanSessionId);
+                if (existingSessionLog != null) {
+                    // Re-saving a completed session is idempotent; only the explicit edit flow updates it.
+                    if (logId != null && !logId.equals(existingSessionLog.id)) return false;
+                    db.setTransactionSuccessful();
+                    return true;
+                }
+            }
+
+            String id = logId == null ? java.util.UUID.randomUUID().toString() : logId;
+            long now = System.currentTimeMillis();
+            ContentValues values = new ContentValues();
+            values.put("logId", id);
+            values.put("recipeId", recipe.id);
+            values.put("title", recipe.title);
+            values.put("imageRes", recipe.imageName);
+            values.put("cookedAt", cookedAt);
+            values.put("servings", servings);
+            if (actualDurationMinutes == null) values.putNull("actualDurationMinutes");
+            else values.put("actualDurationMinutes", actualDurationMinutes);
+            if (rating == null) values.putNull("rating"); else values.put("rating", rating);
+            values.put("adjustmentNote", cleanDisplayValue(adjustmentNote));
+            values.put("photoLocalPath", photoLocalPath == null ? "" : photoLocalPath);
+            if (cleanSessionId != null) values.put("sourceSessionId", cleanSessionId);
+            else if (logId == null) values.putNull("sourceSessionId");
+            if (logId == null) values.put("createdAt", now);
+            else {
+                CookingLogEntry existing = getCookingLog(logId);
+                if (existing == null) return false;
+                values.put("createdAt", existing.createdAt);
+                if (cleanSessionId == null && existing.sourceSessionId != null)
+                    values.put("sourceSessionId", existing.sourceSessionId);
+            }
+            values.put("updatedAt", now);
+            int conflict = logId == null && cleanSessionId != null
+                    ? SQLiteDatabase.CONFLICT_IGNORE : SQLiteDatabase.CONFLICT_REPLACE;
+            long inserted = db.insertWithOnConflict("CookingLog", null, values, conflict);
+            if (inserted < 0) {
+                // A concurrent writer may have inserted the unique session ID after our first lookup.
+                boolean alreadySaved = cleanSessionId != null && getCookingLogBySession(cleanSessionId) != null;
+                if (!alreadySaved) return false;
+            }
+            db.setTransactionSuccessful();
+            return true;
+        } catch (RuntimeException error) {
+            return false;
+        } finally {
+            db.endTransaction();
         }
-        values.put("updatedAt", now);
-        getWritableDatabase().insertWithOnConflict("CookingLog", null, values, SQLiteDatabase.CONFLICT_REPLACE);
-        return true;
     }
 
     private CookingLogEntry getCookingLogBySession(String sessionId) {

@@ -59,6 +59,7 @@ public interface PersonalDataRepository {
     default boolean saveCookingLogFromSession(Recipe recipe, long cookedAt, int servings,
                            Integer duration, Integer rating, String adjustment, String photoPath,
                            String sourceSessionId) {
+        if (sourceSessionId != null && !sourceSessionId.trim().isEmpty()) return false;
         return saveCookingLog(null, recipe, cookedAt, servings, duration, rating, adjustment, photoPath);
     }
     boolean deleteCookingLog(String id);
