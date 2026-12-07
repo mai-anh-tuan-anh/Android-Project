@@ -40,6 +40,8 @@ public final class CookingSessionFragment extends Fragment {
     public interface Host {
         void onCookingSessionExit(boolean discover);
         void onCookingSessionCompleted();
+        boolean hasOtherMealsInPlan(String completedRecipeId);
+        void onCookingSessionContinueMealPlan();
         void onCookingSessionRecordCompletion();
     }
 
@@ -147,16 +149,24 @@ public final class CookingSessionFragment extends Fragment {
                 add(root, button("Tiếp tục nấu", true, model::resume), 8);
                 add(root, button("Kết thúc phiên nấu", false, this::confirmCancel), 8);
                 break;
-            case COMPLETED:
+            case COMPLETED: {
                 add(body, label("Món đã sẵn sàng!", 26, TEXT, true), 22);
                 add(body, label(session.snapshot.recipeTitle + " · " + session.snapshot.servings + " người",
                         16, MUTED, false), 8);
                 progress(body, session);
+                Host host = (Host) requireActivity();
+                boolean hasOtherMeals = host.hasOtherMealsInPlan(session.snapshot.recipeId);
                 add(root, button("Ghi lại lần nấu", true,
-                        () -> ((Host) requireActivity()).onCookingSessionRecordCompletion()), 8);
-                add(root, button("Về Khám phá", true, () -> exit(true)), 8);
+                        host::onCookingSessionRecordCompletion), 8);
+                if (hasOtherMeals) {
+                    add(root, button("Tiếp tục nấu", true,
+                            host::onCookingSessionContinueMealPlan), 8);
+                } else {
+                    add(root, button("Về Khám phá", true, () -> exit(true)), 8);
+                }
                 add(root, button("Xem lại công thức", false, () -> exit(false)), 8);
                 break;
+            }
             case CANCELED:
                 break;
         }

@@ -814,6 +814,34 @@ public class MainActivity extends AppCompatActivity
     }
 
     @Override
+    public boolean hasOtherMealsInPlan(String completedRecipeId) {
+        for (PlannedRecipe planned : mealPlanViewModel.getMealPlanRecipes()) {
+            if (!RecipeIdResolver.sameRecipe(planned.recipe.id, completedRecipeId)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void onCookingSessionContinueMealPlan() {
+        if (screen != Screen.COOKING_SESSION) return;
+        List<PlannedRecipe> remaining = mealPlanViewModel.getMealPlanRecipes();
+        if (remaining.isEmpty()) {
+            cookingSessionViewModel.leave();
+            cookingMealPlanRecipeId = null;
+            cookingReturnScreen = Screen.MEAL_PLAN;
+            screen = Screen.MEAL_PLAN;
+            render();
+            return;
+        }
+        PlannedRecipe next = remaining.get(0);
+        cookingSessionViewModel.leave();
+        cookingReturnScreen = Screen.MEAL_PLAN;
+        cookingMealPlanRecipeId = next.recipe.id;
+        cookingSessionViewModel.start(RecipeIdResolver.canonicalId(next.recipe.id), next.servings);
+        render();
+    }
+
+    @Override
     public void onCookingSessionRecordCompletion() {
         CookingSessionViewModel.State state = cookingSessionViewModel.state().getValue();
         CookingSession.Completion completion = state == null || state.session == null
