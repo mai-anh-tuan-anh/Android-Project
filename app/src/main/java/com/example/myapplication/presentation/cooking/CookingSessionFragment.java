@@ -39,6 +39,7 @@ import java.util.Locale;
 public final class CookingSessionFragment extends Fragment {
     public interface Host {
         void onCookingSessionExit(boolean discover);
+        void onCookingSessionCompleted();
         void onCookingSessionRecordCompletion();
     }
 
@@ -198,7 +199,10 @@ public final class CookingSessionFragment extends Fragment {
         LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1);
         left.setMarginEnd(dp(8));
         controls.addView(previous, left);
-        TextView next = session.isLastStep() ? button("Hoàn thành món", true, model::complete)
+        TextView next = session.isLastStep() ? button("Hoàn thành món", true, () -> {
+            model.complete();
+            ((Host) requireActivity()).onCookingSessionCompleted();
+        })
                 : button("Hoàn thành bước", true, model::next);
         controls.addView(next, new LinearLayout.LayoutParams(0, -2, 1.35f));
         add(root, controls, 8);

@@ -635,22 +635,19 @@ public final class ShoppingFragment extends Fragment {
   }
 
   private void addShoppingTitle(LinearLayout page) {
-    TextView heading = text("Danh sách mua sắm", 23, TEXT, true);
-    LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-    page.addView(heading, headingParams);
     LinearLayout row = new LinearLayout(requireContext());
     row.setGravity(Gravity.CENTER_VERTICAL);
-    View spacer = new View(requireContext());
-    row.addView(spacer, new LinearLayout.LayoutParams(0, dp(1), 1));
+    TextView heading = text("Danh sách mua sắm", 21, TEXT, true);
+    heading.setSingleLine(true);
+    heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    row.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
     TextView pantry = text("Tủ nguyên liệu", 12, GREEN, true);
     pantry.setGravity(Gravity.CENTER);
     pantry.setPadding(dp(8), 0, dp(8), 0);
     pantry.setBackground(roundRect(PALE_GREEN, PALE_GREEN, 18));
     row.addView(pantry, new LinearLayout.LayoutParams(-2, dp(40)));
     pantry.setOnClickListener(v -> host.onShoppingOpenPantry());
-    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-    rowParams.topMargin = dp(8);
-    page.addView(row, rowParams);
+    page.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
   }
 
   private void addFilterChip(LinearLayout parent, String label, String status) {
