@@ -42,7 +42,6 @@ public final class ShoppingViewModel extends ViewModel {
     private final MutableLiveData<ShoppingState> shoppingState = new MutableLiveData<>(
             new ShoppingState(Collections.emptyList(), true, null));
     private final MutableLiveData<SaveResult> saveResult = new MutableLiveData<>();
-    private final MutableLiveData<PlanUpdate> planUpdate = new MutableLiveData<>();
     private final MutableLiveData<CreateResult> createResult = new MutableLiveData<>();
 
     public ShoppingViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
@@ -58,7 +57,6 @@ public final class ShoppingViewModel extends ViewModel {
 
     public LiveData<ShoppingState> shoppingState() { return shoppingState; }
     public LiveData<SaveResult> saveResult() { return saveResult; }
-    public LiveData<PlanUpdate> planUpdate() { return planUpdate; }
     public LiveData<CreateResult> createResult() { return createResult; }
 
     /** Rebuilds the shopping list from the current plan and publishes it only after atomic persistence succeeds. */
@@ -67,13 +65,25 @@ public final class ShoppingViewModel extends ViewModel {
     }
 
     private void rebuildFromMealPlan(boolean preserveManualItems) {
-        createResult.setValue(null);
+        rebuildFromMealPlan(preserveManualItems, true);
+    }
+
+    private void rebuildFromMealPlan(boolean preserveManualItems, boolean notifyFailure) {
+        createResult.postValue(null);
         ioExecutor.execute(() -> {
             try {
                 if (catalogRepository == null)
                     throw new IllegalStateException("Kho công thức chưa sẵn sàng.");
                 List<PlannedRecipe> plan = repository.getMealPlanRecipes();
-                if (plan.isEmpty()) throw new IllegalStateException("Nấu hôm nay chưa có món nào.");
+                if (plan.isEmpty()) {
+                    if (!preserveManualItems)
+                        throw new IllegalStateException("Nấu hôm nay chưa có món nào.");
+                    String snapshot = serializePlan(plan);
+                    repository.updateRecipeShoppingItemsFromMealPlan(Collections.emptyList(), snapshot);
+                    shoppingState.postValue(new ShoppingState(repository.getShoppingItems(), false, null));
+                    createResult.postValue(new CreateResult(true, null));
+                    return;
+                }
                 RecipeCatalogRepository.Catalog catalog = catalogRepository.readCatalog();
                 List<PantryIngredient> pantry = repository.getPantryItems();
                 List<ShoppingListItem> generated = calculateRecipeItems(plan, catalog, pantry,
@@ -87,7 +97,7 @@ public final class ShoppingViewModel extends ViewModel {
                 shoppingState.postValue(new ShoppingState(repository.getShoppingItems(), false, null));
                 createResult.postValue(new CreateResult(true, null));
             } catch (RuntimeException error) {
-                createResult.postValue(new CreateResult(false, messageFor(error)));
+                if (notifyFailure) createResult.postValue(new CreateResult(false, messageFor(error)));
             }
         });
     }
@@ -482,41 +492,27 @@ public final class ShoppingViewModel extends ViewModel {
         });
     }
 
-    private PlanUpdate checkForPlanChanges() {
+    private boolean checkForPlanChanges() {
         List<PlannedRecipe> currentPlan = repository.getMealPlanRecipes();
         String currentSnapshot = serializePlan(currentPlan);
         String previousSnapshot = repository.getShoppingPlanSnapshot();
         if (previousSnapshot.isEmpty()) {
             repository.saveShoppingPlanSnapshot(currentSnapshot);
-            return null;
+            return false;
         }
-        if (previousSnapshot.equals(currentSnapshot)) return null;
-
-        List<PlanUpdateRow> changes = comparePlans(previousSnapshot, currentPlan);
-        if (changes.isEmpty()) {
-            repository.saveShoppingPlanSnapshot(currentSnapshot);
-            return null;
-        }
-        return new PlanUpdate(currentSnapshot, changes, buildPlanChangeMessage(changes));
+        return !previousSnapshot.equals(currentSnapshot);
     }
 
     public void checkForPlanChangesAsync() {
-        planUpdate.setValue(null);
         ioExecutor.execute(() -> {
             try {
-                PlanUpdate update = checkForPlanChanges();
-                planUpdate.postValue(update);
-            } catch (RuntimeException error) {
-                planUpdate.postValue(new PlanUpdate("", Collections.emptyList(), error.getMessage()));
+                if (checkForPlanChanges()) rebuildFromMealPlan(true, false);
+            } catch (RuntimeException ignored) {
+                // Keep the last valid list quietly; the user can explicitly recreate it from Meal Plan.
             }
         });
     }
 
-    public void acceptPlanUpdate(PlanUpdate update) {
-        if (update != null) rebuildFromMealPlan(true);
-    }
-
-    public void clearPlanUpdate() { planUpdate.setValue(null); }
     public void clearSaveResult() { saveResult.setValue(null); }
 
     private void updateItemsOptimistically(String id, String status, boolean remove) {
@@ -573,86 +569,6 @@ public final class ShoppingViewModel extends ViewModel {
             }
         }
         return json.toString();
-    }
-
-    private List<PlanUpdateRow> comparePlans(String previousSnapshot,
-                                              List<PlannedRecipe> currentPlan) {
-        Map<String, PlanUpdateRow> previousById = new LinkedHashMap<>();
-        try {
-            JSONArray previous = new JSONArray(previousSnapshot);
-            for (int i = 0; i < previous.length(); i++) {
-                JSONObject row = previous.getJSONObject(i);
-                String id = row.optString("recipeId", "");
-                if (!id.isEmpty()) previousById.put(id,
-                        new PlanUpdateRow(id, row.optString("title", "Món ăn"), row.optInt("servings"), 0));
-            }
-        } catch (JSONException invalidSnapshot) {
-            previousById.clear();
-        }
-
-        Map<String, PlanUpdateRow> currentById = new LinkedHashMap<>();
-        for (PlannedRecipe item : currentPlan) {
-            currentById.put(item.recipe.id,
-                    new PlanUpdateRow(item.recipe.id, item.recipe.title, item.servings, item.servings));
-        }
-        List<PlanUpdateRow> changes = new ArrayList<>();
-        for (PlanUpdateRow old : previousById.values()) {
-            PlanUpdateRow current = currentById.get(old.recipeId);
-            if (current == null) {
-                changes.add(new PlanUpdateRow(old.recipeId, old.title, old.previousServings, 0));
-            } else if (current.currentServings != old.previousServings) {
-                changes.add(new PlanUpdateRow(old.recipeId, current.title, old.previousServings,
-                        current.currentServings));
-            }
-        }
-        for (PlanUpdateRow current : currentById.values()) {
-            if (!previousById.containsKey(current.recipeId)) {
-                changes.add(new PlanUpdateRow(current.recipeId, current.title, 0, current.currentServings));
-            }
-        }
-        return changes;
-    }
-
-    private String buildPlanChangeMessage(List<PlanUpdateRow> changes) {
-        if (changes.size() == 1) {
-            PlanUpdateRow change = changes.get(0);
-            if (change.previousServings > 0 && change.currentServings > 0) {
-                return "Bạn đã đổi khẩu phần " + change.title + " từ " + change.previousServings +
-                        " lên " + change.currentServings + " người.";
-            }
-            if (change.previousServings == 0) return "Bạn đã thêm " + change.title + " vào kế hoạch.";
-            return "Bạn đã bỏ " + change.title + " khỏi kế hoạch.";
-        }
-        return "Kế hoạch Nấu hôm nay đã thay đổi " + changes.size() + " món.";
-    }
-
-    public static final class PlanUpdate {
-        public final String currentSnapshot;
-        public final List<PlanUpdateRow> changes;
-        public final String message;
-        public PlanUpdate(String currentSnapshot, List<PlanUpdateRow> changes, String message) {
-            this.currentSnapshot = currentSnapshot;
-            this.changes = changes;
-            this.message = message;
-        }
-    }
-
-    public static final class PlanUpdateRow {
-        public final String recipeId;
-        public final String title;
-        public final int previousServings;
-        public final int currentServings;
-        public PlanUpdateRow(String recipeId, String title, int previousServings, int currentServings) {
-            this.recipeId = recipeId;
-            this.title = title;
-            this.previousServings = previousServings;
-            this.currentServings = currentServings;
-        }
-        public String servingChangeLabel() {
-            if (previousServings == 0) return "Thêm · " + currentServings + " người";
-            if (currentServings == 0) return "Đã bỏ · " + previousServings + " người";
-            return previousServings + " người → " + currentServings + " người";
-        }
     }
 
     private boolean isValidStatus(String status) {
