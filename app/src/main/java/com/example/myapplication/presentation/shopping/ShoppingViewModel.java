@@ -81,7 +81,6 @@ public final class ShoppingViewModel extends ViewModel {
                 if (generated.isEmpty()) throw new IllegalStateException("Công thức chưa có nguyên liệu để tạo danh sách.");
                 String snapshot = serializePlan(plan);
                 if (preserveManualItems) {
-                    generated = preserveCoveredStatuses(generated, repository.getShoppingItems());
                     repository.updateRecipeShoppingItemsFromMealPlan(generated, snapshot);
                 }
                 else repository.replaceShoppingItemsFromMealPlan(generated, snapshot);
@@ -91,53 +90,6 @@ public final class ShoppingViewModel extends ViewModel {
                 createResult.postValue(new CreateResult(false, messageFor(error)));
             }
         });
-    }
-
-    private static List<ShoppingListItem> preserveCoveredStatuses(List<ShoppingListItem> generated,
-                                                                   List<ShoppingListItem> existing) {
-        List<ShoppingListItem> result = new ArrayList<>();
-        for (ShoppingListItem next : generated) {
-            ShoppingListItem previous = null;
-            for (ShoppingListItem item : existing) {
-                if (!ShoppingListItem.ORIGIN_RECIPE.equals(item.origin)
-                        || !next.ingredientId.equals(item.ingredientId)) continue;
-                if (next.amountNumerator == null || item.amountNumerator == null) {
-                    if (next.amountNumerator == null && item.amountNumerator == null
-                            && next.amount.equals(item.amount)) { previous = item; break; }
-                } else {
-                    try {
-                        ExactAmount oldAmount = ExactAmount.ofFraction(item.ingredientId, item.unitId,
-                                item.amountNumerator, item.amountDenominator);
-                        ExactAmount newAmount = ExactAmount.ofFraction(next.ingredientId, next.unitId,
-                                next.amountNumerator, next.amountDenominator);
-                        oldAmount.convertTo(newAmount.unitId);
-                        if (oldAmount.unitId.equals(newAmount.unitId)
-                                || KitchenUnitCatalog.dimension(oldAmount.unitId)
-                                .equals(KitchenUnitCatalog.dimension(newAmount.unitId))) {
-                            previous = item;
-                            break;
-                        }
-                    } catch (RuntimeException ignored) { }
-                }
-            }
-            String status = next.status;
-            if (previous != null && AVAILABLE.equals(previous.status)) {
-                boolean quantityIncreased = false;
-                if (next.amountNumerator != null && previous.amountNumerator != null) {
-                    try {
-                        ExactAmount oldValue = ExactAmount.ofFraction(previous.ingredientId, previous.unitId,
-                                previous.amountNumerator, previous.amountDenominator);
-                        ExactAmount newValue = ExactAmount.ofFraction(next.ingredientId, next.unitId,
-                                next.amountNumerator, next.amountDenominator);
-                        quantityIncreased = newValue.compareQuantity(oldValue) > 0;
-                    } catch (RuntimeException ignored) { quantityIncreased = true; }
-                }
-                status = quantityIncreased ? NEED_TO_BUY : AVAILABLE;
-            }
-            result.add(new ShoppingListItem(next.id, next.name, next.amount, next.unit, status, next.category,
-                    next.ingredientId, next.unitId, next.amountNumerator, next.amountDenominator, next.origin));
-        }
-        return result;
     }
 
     List<ShoppingListItem> calculateRecipeItems(List<PlannedRecipe> plan,
@@ -194,7 +146,17 @@ public final class ShoppingViewModel extends ViewModel {
                         aggregate.qualitative, "", NEED_TO_BUY, aggregate.category,
                         aggregate.ingredientId, null, null, null, ShoppingListItem.ORIGIN_RECIPE));
             } else {
-                ExactAmount display = aggregate.amount;
+                ExactAmount available = pantryAmountForIngredient(aggregate.ingredientId, aggregate.name,
+                        catalogIngredientAliases(aggregate.ingredientId, catalog), aggregate.amount,
+                        catalog, pantry, now);
+                boolean fullyCovered = available != null
+                        && available.compareQuantity(aggregate.amount) >= 0;
+                ExactAmount amountToBuy = fullyCovered
+                        ? aggregate.amount : aggregate.amount.subtractFloorAtZero(
+                                available == null
+                                        ? ExactAmount.of(aggregate.ingredientId, aggregate.amount.unitId, BigDecimal.ZERO)
+                                        : available);
+                ExactAmount display = amountToBuy;
                 if (isBelowHundredth(display)) {
                     String dimension = KitchenUnitCatalog.dimension(display.unitId);
                     if ("MASS".equals(dimension)) display = display.convertTo("MG");
@@ -204,8 +166,7 @@ public final class ShoppingViewModel extends ViewModel {
                         : display.numerator.divide(new BigDecimal(display.denominator), 2,
                                 RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
                 String unit = KitchenUnitCatalog.label(display.unitId);
-                String status = initialStatusForPantry(aggregate.ingredientId, aggregate.name,
-                        display, catalogIngredientAliases(aggregate.ingredientId, catalog), pantry, now);
+                String status = fullyCovered ? AVAILABLE : NEED_TO_BUY;
                 items.add(new ShoppingListItem(UUID.randomUUID().toString(), aggregate.name, amount, unit,
                         status, aggregate.category, aggregate.ingredientId, display.unitId,
                         display.numerator.stripTrailingZeros().toPlainString(), display.denominator.toString(),
@@ -224,6 +185,62 @@ public final class ShoppingViewModel extends ViewModel {
             RecipeCatalogRepository.Catalog catalog) {
         Ingredient ingredient = catalog.ingredients.get(ingredientId);
         return ingredient == null ? Collections.emptyList() : ingredient.aliases;
+    }
+
+    private static ExactAmount pantryAmountForIngredient(String ingredientId, String name,
+            List<String> aliases, ExactAmount required, RecipeCatalogRepository.Catalog catalog,
+            List<PantryIngredient> pantry, long now) {
+        ExactAmount available = null;
+        for (PantryIngredient item : pantry) {
+            if (item == null || item.amountDecimal == null || item.unitId == null
+                    || "EXPIRED".equals(PantryViewModel.expiryStateForDate(item.expiryDate, now))) continue;
+            boolean matches = ingredientId.equals(item.ingredientId);
+            if (!matches && (item.ingredientId == null || item.ingredientId.trim().isEmpty())) {
+                matches = isUniqueCatalogNameMatch(ingredientId, item.name, name, aliases, catalog);
+            }
+            if (!matches) continue;
+            try {
+                String pantryUnitId = KitchenUnitCatalog.canonicalId(item.unitId);
+                if (!KitchenUnitCatalog.isKnownUnitId(pantryUnitId)) continue;
+                BigDecimal amount = new BigDecimal(item.amountDecimal.trim().replace(',', '.'));
+                if (amount.signum() <= 0) continue;
+                ExactAmount quantity = ExactAmount.of(ingredientId, pantryUnitId, amount)
+                        .convertTo(required.unitId);
+                available = available == null ? quantity : available.add(quantity);
+            } catch (RuntimeException invalidOrIncompatibleStock) {
+                // Unknown, malformed, expired or dimension-incompatible stock cannot cover a recipe line.
+            }
+        }
+        return available;
+    }
+
+    private static boolean isUniqueCatalogNameMatch(String ingredientId, String pantryName,
+            String canonicalName, List<String> aliases, RecipeCatalogRepository.Catalog catalog) {
+        String normalizedPantryName = normalizeIngredientName(pantryName);
+        if (normalizedPantryName.isEmpty()) return false;
+        boolean matchesCurrent = normalizedPantryName.equals(normalizeIngredientName(canonicalName));
+        for (String alias : aliases) {
+            if (normalizedPantryName.equals(normalizeIngredientName(alias))) {
+                matchesCurrent = true;
+                break;
+            }
+        }
+        if (!matchesCurrent) return false;
+
+        java.util.Set<String> matchingIngredientIds = new java.util.HashSet<>();
+        for (Ingredient candidate : catalog.ingredients.values()) {
+            if (normalizedPantryName.equals(normalizeIngredientName(candidate.canonicalName))) {
+                matchingIngredientIds.add(candidate.ingredientId);
+                continue;
+            }
+            for (String alias : candidate.aliases) {
+                if (normalizedPantryName.equals(normalizeIngredientName(alias))) {
+                    matchingIngredientIds.add(candidate.ingredientId);
+                    break;
+                }
+            }
+        }
+        return matchingIngredientIds.size() == 1 && matchingIngredientIds.contains(ingredientId);
     }
 
     private static String initialStatusForPantry(String ingredientId, String name, ExactAmount requested,
