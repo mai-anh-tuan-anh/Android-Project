@@ -344,9 +344,19 @@ public final class DiscoverFragment extends Fragment {
     }
 
     private boolean usesCatalogDetail() {
-        // Personal references keep their ID, but still honour the catalog's known removal.
+        // Keep personal references on their saved ID, but use real catalog details whenever
+        // the corresponding public recipe is available, regardless of the entry screen.
         return previewRecipeById(detailRecipeId) == null
-                || (PREVIEW_DEMO_ID.equals(detailRecipeId) && (isDiscoverRoute(detailReturnScreen) || demoRemoved()));
+                || (PREVIEW_DEMO_ID.equals(detailRecipeId)
+                    && (isDiscoverRoute(detailReturnScreen) || demoRemoved() || hasCatalogDemoRecipe()));
+    }
+
+    private boolean hasCatalogDemoRecipe() {
+        if (homeCatalog == null || homeCatalog.recipes == null) return false;
+        for (Recipe recipe : homeCatalog.recipes) {
+            if (CATALOG_DEMO_ID.equals(recipe.id)) return true;
+        }
+        return false;
     }
 
     private Recipe detailPersonalRecipe() {
