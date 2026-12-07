@@ -1335,6 +1335,7 @@ public final class DiscoverFragment extends Fragment {
             for (PantryIngredient ingredient : pantryItems) {
                 if (!searchViewModel.isUsableCookingPantryItem(ingredient, now)) continue;
                 visibleCount++;
+                boolean selectable = searchViewModel.isPantryIngredientSelectable(ingredient);
                 boolean selected = searchViewModel.isPantryIngredientSelected(ingredient);
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1347,16 +1348,18 @@ public final class DiscoverFragment extends Fragment {
                     detail.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
                     row.addView(detail, new LinearLayout.LayoutParams(-2, -2));
                 }
-                TextView toggle = text(selected ? "✓" : "+", 18, selected ? WHITE : GREEN, true);
+                TextView toggle = text(selected ? "✓" : selectable ? "+" : "·", 18,
+                        selected ? WHITE : selectable ? GREEN : MUTED, true);
                 toggle.setGravity(Gravity.CENTER);
                 toggle.setBackground(roundRect(selected ? GREEN : PALE_GREEN, selected ? GREEN : BORDER, 10));
                 LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(dp(36), dp(36));
                 toggleParams.leftMargin = dp(8);
                 row.addView(toggle, toggleParams);
-                row.setOnClickListener(v -> {
+                if (selectable) row.setOnClickListener(v -> {
                     searchViewModel.togglePantryIngredient(ingredient);
                     render();
                 });
+                else row.setAlpha(.6f);
                 LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
                 pantrySection.addView(row, rowParams);
                 if (visibleCount < pantryItems.size()) {

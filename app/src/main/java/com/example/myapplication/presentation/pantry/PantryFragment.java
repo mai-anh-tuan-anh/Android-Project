@@ -316,8 +316,8 @@ public final class PantryFragment extends Fragment {
     icon.setImageResource(R.drawable.ic_search_outline);
     icon.setColorFilter(GREEN);
     icon.setPadding(dp(12), dp(12), dp(12), dp(12));
-    searchBox.addView(icon, new FrameLayout.LayoutParams(dp(48), -1, Gravity.START));
     searchBox.addView(search, new FrameLayout.LayoutParams(-1, -1));
+    searchBox.addView(icon, new FrameLayout.LayoutParams(dp(48), -1, Gravity.START));
     LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(52));
     searchParams.bottomMargin = dp(12);
     page.addView(searchBox, searchParams);

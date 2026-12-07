@@ -72,6 +72,7 @@ public class MainActivity extends AppCompatActivity
     private static final String STATE_SHOPPING_FILTER = "module7.filter";
     private static final String STATE_SHOPPING_RETURN_SCREEN = "module7.returnScreen";
     private static final String STATE_COOKING_RETURN_SCREEN = "cooking.returnScreen";
+    private static final String STATE_COOKING_MEAL_PLAN_RECIPE_ID = "cooking.mealPlanRecipeId";
 
     private PersonalDataViewModel personalDataViewModel;
     private MealPlanViewModel mealPlanViewModel;
@@ -104,6 +105,7 @@ public class MainActivity extends AppCompatActivity
     private String noteRecipeId = PreviewRecipeCatalog.designRecipes().get(0).id;
     private Screen shoppingReturnScreen = Screen.DISCOVER;
     private Screen cookingReturnScreen = Screen.RECIPE_DETAIL;
+    private String cookingMealPlanRecipeId;
     private String editingShoppingItemId;
     private String shoppingStatusFilter;
     private Screen pantryReturnScreen = Screen.SHOPPING;
@@ -271,6 +273,7 @@ public class MainActivity extends AppCompatActivity
             cookingLogFormReturnScreen = Screen.COOKING_LOGS;
         }
         cookingReturnScreen = readScreen(state, STATE_COOKING_RETURN_SCREEN, Screen.RECIPE_DETAIL);
+        cookingMealPlanRecipeId = state.getString(STATE_COOKING_MEAL_PLAN_RECIPE_ID);
         discoverSearchQuery = state.getString(STATE_DISCOVER_SEARCH_QUERY, "");
         noteReturnScreen = readScreen(state, STATE_NOTE_RETURN_SCREEN, Screen.LIBRARY);
         collectionReturnScreen = readScreen(state, STATE_COLLECTION_RETURN_SCREEN, Screen.LIBRARY);
@@ -388,6 +391,7 @@ public class MainActivity extends AppCompatActivity
         }
         outState.putString(STATE_APP_SCREEN, screen.name());
         outState.putString(STATE_COOKING_RETURN_SCREEN, cookingReturnScreen.name());
+        outState.putString(STATE_COOKING_MEAL_PLAN_RECIPE_ID, cookingMealPlanRecipeId);
         outState.putString(STATE_SELECTED_CATEGORY, selectedCategory);
         outState.putString(
                 STATE_DISCOVER_SEARCH_QUERY,
@@ -780,6 +784,13 @@ public class MainActivity extends AppCompatActivity
     public void onDiscoverStartCooking(String canonicalRecipeId, int servings) {
         if (screen != Screen.RECIPE_DETAIL) return;
         cookingReturnScreen = Screen.RECIPE_DETAIL;
+        cookingMealPlanRecipeId = null;
+        for (PlannedRecipe planned : mealPlanViewModel.getMealPlanRecipes()) {
+            if (RecipeIdResolver.sameRecipe(planned.recipe.id, canonicalRecipeId)) {
+                cookingMealPlanRecipeId = planned.recipe.id;
+                break;
+            }
+        }
         cookingSessionViewModel.start(canonicalRecipeId, servings);
         screen = Screen.COOKING_SESSION;
         render();
@@ -789,7 +800,44 @@ public class MainActivity extends AppCompatActivity
     public void onCookingSessionExit(boolean discover) {
         if (screen != Screen.COOKING_SESSION) return;
         cookingSessionViewModel.leave();
+        cookingMealPlanRecipeId = null;
         screen = discover ? Screen.DISCOVER : cookingReturnScreen;
+        render();
+    }
+
+    @Override
+    public void onCookingSessionCompleted() {
+        if (cookingMealPlanRecipeId != null) {
+            mealPlanViewModel.removeMealPlanRecipe(cookingMealPlanRecipeId);
+        }
+        cookingMealPlanRecipeId = null;
+    }
+
+    @Override
+    public boolean hasOtherMealsInPlan(String completedRecipeId) {
+        for (PlannedRecipe planned : mealPlanViewModel.getMealPlanRecipes()) {
+            if (!RecipeIdResolver.sameRecipe(planned.recipe.id, completedRecipeId)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void onCookingSessionContinueMealPlan() {
+        if (screen != Screen.COOKING_SESSION) return;
+        List<PlannedRecipe> remaining = mealPlanViewModel.getMealPlanRecipes();
+        if (remaining.isEmpty()) {
+            cookingSessionViewModel.leave();
+            cookingMealPlanRecipeId = null;
+            cookingReturnScreen = Screen.MEAL_PLAN;
+            screen = Screen.MEAL_PLAN;
+            render();
+            return;
+        }
+        PlannedRecipe next = remaining.get(0);
+        cookingSessionViewModel.leave();
+        cookingReturnScreen = Screen.MEAL_PLAN;
+        cookingMealPlanRecipeId = next.recipe.id;
+        cookingSessionViewModel.start(RecipeIdResolver.canonicalId(next.recipe.id), next.servings);
         render();
     }
 
@@ -885,6 +933,7 @@ public class MainActivity extends AppCompatActivity
     public void onMealPlanStartCooking(String recipeId, int servings) {
         if (recipeId == null || recipeId.trim().isEmpty()) return;
         cookingReturnScreen = Screen.MEAL_PLAN;
+        cookingMealPlanRecipeId = recipeId;
         cookingSessionViewModel.start(RecipeIdResolver.canonicalId(recipeId), servings);
         screen = Screen.COOKING_SESSION;
         render();

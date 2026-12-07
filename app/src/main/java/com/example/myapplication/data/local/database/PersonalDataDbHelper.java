@@ -1,6 +1,7 @@
 package com.example.myapplication.data.local.database;
 
 import com.example.myapplication.domain.model.*;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -15,6 +16,7 @@ import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -289,16 +291,24 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     }
 
     public void addFavorite(Recipe recipe) {
+        if (recipe == null || recipe.id == null || recipe.id.trim().isEmpty() || isFavorite(recipe.id)) return;
         SQLiteDatabase db = getWritableDatabase();
         addFavorite(db, recipe);
     }
 
     public void removeFavorite(String recipeId) {
-        getWritableDatabase().delete("Favorite", "recipeId=?", new String[]{recipeId});
+        if (recipeId == null) return;
+        String[] ids = relatedRecipeIds(recipeId);
+        SQLiteDatabase db = getWritableDatabase();
+        if (ids.length == 2) db.delete("Favorite", "recipeId IN (?,?)", ids);
+        else db.delete("Favorite", "recipeId=?", ids);
     }
 
     public boolean isFavorite(String recipeId) {
-        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT 1 FROM Favorite WHERE recipeId=?", new String[]{recipeId})) {
+        if (recipeId == null) return false;
+        String[] ids = relatedRecipeIds(recipeId);
+        String selection = ids.length == 2 ? "recipeId IN (?,?)" : "recipeId=?";
+        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT 1 FROM Favorite WHERE " + selection, ids)) {
             return cursor.moveToFirst();
         }
     }
@@ -309,8 +319,19 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
 
     public List<Recipe> getHistory() {
         deleteExpiredHistory(getWritableDatabase());
-        return readRecipes("SELECT recipeId,title,imageRes,duration,difficulty FROM RecipeViewHistory " +
-                "ORDER BY viewedAt DESC, rowid DESC LIMIT 10");
+        LinkedHashMap<String, Recipe> latestByRecipe = new LinkedHashMap<>();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT recipeId,title,imageRes,duration,difficulty FROM RecipeViewHistory " +
+                        "ORDER BY viewedAt DESC,rowid DESC", null)) {
+            while (cursor.moveToNext()) {
+                String recipeId = cursor.getString(0);
+                String businessId = RecipeIdResolver.canonicalId(recipeId);
+                latestByRecipe.putIfAbsent(businessId, new Recipe(recipeId, cursor.getString(1),
+                        cursor.getString(2), cursor.getString(3), cursor.getString(4)));
+                if (latestByRecipe.size() == 10) break;
+            }
+        }
+        return new ArrayList<>(latestByRecipe.values());
     }
 
     private static void deleteExpiredHistory(SQLiteDatabase db) {
@@ -325,13 +346,49 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         try {
             deleteExpiredHistory(db);
             ContentValues value = recipeValues(recipe);
+            String existingId = findHistoryIdForSameRecipe(db, recipe.id);
+            if (existingId != null) value.put("recipeId", existingId);
             value.put("viewedAt", System.currentTimeMillis());
             db.insertWithOnConflict("RecipeViewHistory", null, value, SQLiteDatabase.CONFLICT_REPLACE);
-            db.delete("RecipeViewHistory", "recipeId NOT IN (" +
-                    "SELECT recipeId FROM RecipeViewHistory ORDER BY viewedAt DESC, rowid DESC LIMIT 10)", null);
+            pruneHistoryToTenRecipes(db);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
+        }
+    }
+
+    private static String[] relatedRecipeIds(String recipeId) {
+        if (RecipeIdResolver.sameRecipe(recipeId, RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP)) {
+            return new String[]{RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP,
+                    RecipeIdResolver.CATALOG_SOUR_FISH_SOUP};
+        }
+        return new String[]{recipeId};
+    }
+
+    private static String findHistoryIdForSameRecipe(SQLiteDatabase db, String recipeId) {
+        String[] ids = relatedRecipeIds(recipeId);
+        String selection = ids.length == 2 ? "recipeId IN (?,?)" : "recipeId=?";
+        try (Cursor cursor = db.rawQuery("SELECT recipeId FROM RecipeViewHistory WHERE " + selection
+                + " ORDER BY viewedAt DESC,rowid DESC LIMIT 1", ids)) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
+        }
+    }
+
+    private static void pruneHistoryToTenRecipes(SQLiteDatabase db) {
+        Set<String> allowedBusinessIds = new HashSet<>();
+        List<String> rowsToRemove = new ArrayList<>();
+        try (Cursor cursor = db.rawQuery("SELECT recipeId FROM RecipeViewHistory " +
+                "ORDER BY viewedAt DESC,rowid DESC", null)) {
+            while (cursor.moveToNext()) {
+                String id = cursor.getString(0);
+                String businessId = RecipeIdResolver.canonicalId(id);
+                if (allowedBusinessIds.contains(businessId)) continue;
+                if (allowedBusinessIds.size() < 10) allowedBusinessIds.add(businessId);
+                else rowsToRemove.add(id);
+            }
+        }
+        for (String id : rowsToRemove) {
+            db.delete("RecipeViewHistory", "recipeId=?", new String[]{id});
         }
     }
 
@@ -413,8 +470,22 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     }
 
     public String getNote(String recipeId) {
-        try (Cursor cursor = getReadableDatabase().rawQuery("SELECT note FROM RecipeNote WHERE recipeId=?", new String[]{recipeId})) {
-            return cursor.moveToFirst() ? cursor.getString(0) : "";
+        if (recipeId == null) return "";
+        String exact = readNoteForId(recipeId);
+        if (exact != null) return exact;
+        if (!RecipeIdResolver.sameRecipe(recipeId, RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP)) return "";
+        for (String relatedId : relatedRecipeIds(recipeId)) {
+            if (recipeId.equals(relatedId)) continue;
+            String related = readNoteForId(relatedId);
+            if (related != null) return related;
+        }
+        return "";
+    }
+
+    private String readNoteForId(String recipeId) {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT note FROM RecipeNote WHERE recipeId=?", new String[]{recipeId})) {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
         }
     }
 
@@ -715,10 +786,17 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
     public List<CookingLogEntry> getCookingLogs(String recipeId) {
         List<CookingLogEntry> logs = new ArrayList<>();
         if (recipeId == null) return logs;
+        boolean linkedRecipe = RecipeIdResolver.sameRecipe(recipeId,
+                RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP);
+        String selection = linkedRecipe ? "recipeId IN (?,?)" : "recipeId=?";
+        String[] args = linkedRecipe
+                ? new String[]{RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP,
+                        RecipeIdResolver.CATALOG_SOUR_FISH_SOUP}
+                : new String[]{recipeId};
         try (Cursor cursor = getReadableDatabase().rawQuery(
                 "SELECT logId,recipeId,title,imageRes,cookedAt,servings,actualDurationMinutes,rating," +
-                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog " +
-                        "WHERE recipeId=? ORDER BY cookedAt DESC,createdAt DESC", new String[]{recipeId})) {
+                        "adjustmentNote,photoLocalPath,createdAt,updatedAt,sourceSessionId FROM CookingLog WHERE " +
+                        selection + " ORDER BY cookedAt DESC,createdAt DESC", args)) {
             while (cursor.moveToNext()) logs.add(readCookingLog(cursor));
         }
         return logs;
@@ -764,35 +842,61 @@ public final class PersonalDataDbHelper extends SQLiteOpenHelper {
         if (recipe == null || recipe.id == null || recipe.id.trim().isEmpty()) return false;
         if (servings < 1 || servings > 999 || (actualDurationMinutes != null && actualDurationMinutes < 1)
                 || (rating != null && (rating < 1 || rating > 5))) return false;
-        CookingLogEntry sessionLog = sourceSessionId == null ? null : getCookingLogBySession(sourceSessionId);
-        if (logId == null && sessionLog != null) logId = sessionLog.id;
-        String id = logId == null ? java.util.UUID.randomUUID().toString() : logId;
-        long now = System.currentTimeMillis();
-        ContentValues values = new ContentValues();
-        values.put("logId", id);
-        values.put("recipeId", recipe.id);
-        values.put("title", recipe.title);
-        values.put("imageRes", recipe.imageName);
-        values.put("cookedAt", cookedAt);
-        values.put("servings", servings);
-        if (actualDurationMinutes == null) values.putNull("actualDurationMinutes");
-        else values.put("actualDurationMinutes", actualDurationMinutes);
-        if (rating == null) values.putNull("rating"); else values.put("rating", rating);
-        values.put("adjustmentNote", cleanDisplayValue(adjustmentNote));
-        values.put("photoLocalPath", photoLocalPath == null ? "" : photoLocalPath);
-        if (sourceSessionId != null) values.put("sourceSessionId", sourceSessionId);
-        else if (logId == null) values.putNull("sourceSessionId");
-        if (logId == null) values.put("createdAt", now);
-        else {
-            CookingLogEntry existing = getCookingLog(logId);
-            if (existing == null) return false;
-            values.put("createdAt", existing.createdAt);
-            if (sourceSessionId == null && existing.sourceSessionId != null)
-                values.put("sourceSessionId", existing.sourceSessionId);
+        String cleanSessionId = sourceSessionId == null || sourceSessionId.trim().isEmpty()
+                ? null : sourceSessionId.trim();
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (cleanSessionId != null) {
+                CookingLogEntry existingSessionLog = getCookingLogBySession(cleanSessionId);
+                if (existingSessionLog != null) {
+                    // Re-saving a completed session is idempotent; only the explicit edit flow updates it.
+                    if (logId != null && !logId.equals(existingSessionLog.id)) return false;
+                    db.setTransactionSuccessful();
+                    return true;
+                }
+            }
+
+            String id = logId == null ? java.util.UUID.randomUUID().toString() : logId;
+            long now = System.currentTimeMillis();
+            ContentValues values = new ContentValues();
+            values.put("logId", id);
+            values.put("recipeId", recipe.id);
+            values.put("title", recipe.title);
+            values.put("imageRes", recipe.imageName);
+            values.put("cookedAt", cookedAt);
+            values.put("servings", servings);
+            if (actualDurationMinutes == null) values.putNull("actualDurationMinutes");
+            else values.put("actualDurationMinutes", actualDurationMinutes);
+            if (rating == null) values.putNull("rating"); else values.put("rating", rating);
+            values.put("adjustmentNote", cleanDisplayValue(adjustmentNote));
+            values.put("photoLocalPath", photoLocalPath == null ? "" : photoLocalPath);
+            if (cleanSessionId != null) values.put("sourceSessionId", cleanSessionId);
+            else if (logId == null) values.putNull("sourceSessionId");
+            if (logId == null) values.put("createdAt", now);
+            else {
+                CookingLogEntry existing = getCookingLog(logId);
+                if (existing == null) return false;
+                values.put("createdAt", existing.createdAt);
+                if (cleanSessionId == null && existing.sourceSessionId != null)
+                    values.put("sourceSessionId", existing.sourceSessionId);
+            }
+            values.put("updatedAt", now);
+            int conflict = logId == null && cleanSessionId != null
+                    ? SQLiteDatabase.CONFLICT_IGNORE : SQLiteDatabase.CONFLICT_REPLACE;
+            long inserted = db.insertWithOnConflict("CookingLog", null, values, conflict);
+            if (inserted < 0) {
+                // A concurrent writer may have inserted the unique session ID after our first lookup.
+                boolean alreadySaved = cleanSessionId != null && getCookingLogBySession(cleanSessionId) != null;
+                if (!alreadySaved) return false;
+            }
+            db.setTransactionSuccessful();
+            return true;
+        } catch (RuntimeException error) {
+            return false;
+        } finally {
+            db.endTransaction();
         }
-        values.put("updatedAt", now);
-        getWritableDatabase().insertWithOnConflict("CookingLog", null, values, SQLiteDatabase.CONFLICT_REPLACE);
-        return true;
     }
 
     private CookingLogEntry getCookingLogBySession(String sessionId) {

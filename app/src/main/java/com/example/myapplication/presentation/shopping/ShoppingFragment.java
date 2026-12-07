@@ -170,27 +170,17 @@ public final class ShoppingFragment extends Fragment {
               }
             });
     viewModel
-        .planUpdate()
-        .observe(
-            getViewLifecycleOwner(),
-            update -> {
-              if (update == null) return;
-              viewModel.clearPlanUpdate();
-              if (!update.changes.isEmpty()) showPlanUpdate(update);
-              else if (update.message != null && !update.message.isEmpty())
-                Toast.makeText(requireContext(), update.message, Toast.LENGTH_SHORT).show();
-            });
-    viewModel
         .createResult()
         .observe(
             getViewLifecycleOwner(),
             result -> {
               if (result == null || !isAdded()) return;
-              Toast.makeText(
-                      requireContext(),
-                      result.success ? "Đã tạo danh sách mua sắm." : result.message,
-                      Toast.LENGTH_LONG)
-                  .show();
+              if (!result.success)
+                Toast.makeText(
+                        requireContext(),
+                        result.message == null ? "Không thể tạo danh sách mua sắm." : result.message,
+                        Toast.LENGTH_SHORT)
+                    .show();
             });
     viewModel
         .shoppingState()
@@ -421,97 +411,6 @@ public final class ShoppingFragment extends Fragment {
     return input == null ? fallback : input.getText().toString();
   }
 
-  private void showPlanUpdate(ShoppingViewModel.PlanUpdate update) {
-        if (update == null) return;
-        com.google.android.material.bottomsheet.BottomSheetDialog dialog =
-                new com.google.android.material.bottomsheet.BottomSheetDialog(requireContext());
-        LinearLayout sheet = vertical();
-        sheet.setPadding(dp(24), dp(12), dp(24), dp(24));
-        sheet.setBackground(roundRect(WHITE, WHITE, 26));
-        View handle = new View(requireContext());
-        handle.setBackground(roundRect(BORDER, BORDER, 4));
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(72), dp(6));
-        handleParams.gravity = Gravity.CENTER_HORIZONTAL;
-        handleParams.bottomMargin = dp(18);
-        sheet.addView(handle, handleParams);
-
-        LinearLayout titleRow = new LinearLayout(requireContext());
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("Cập nhật danh sách?", 23, TEXT, true);
-        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView close = text("×", 28, GREEN, false);
-        close.setGravity(Gravity.CENTER);
-        close.setBackground(roundRect(PALE_GREEN, PALE_GREEN, 20));
-        titleRow.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        close.setOnClickListener(v -> dialog.dismiss());
-        sheet.addView(titleRow);
-
-        TextView description =
-                text(
-                        update.message
-                                + " Chưa có dữ liệu định lượng trong công thức; cập nhật sẽ ghi"
-                                + " nhận kế hoạch mới và giữ nguyên các mục mua thủ công.",
-                        15,
-                        MUTED,
-                        false);
-        description.setLineSpacing(dp(4), 1f);
-        LinearLayout.LayoutParams descriptionParams = new LinearLayout.LayoutParams(-1, -2);
-        descriptionParams.topMargin = dp(10);
-        descriptionParams.bottomMargin = dp(18);
-        sheet.addView(description, descriptionParams);
-
-        ScrollView changesScroll = new ScrollView(requireContext());
-        changesScroll.setClipToPadding(false);
-        changesScroll.setFillViewport(false);
-        changesScroll.setVerticalScrollBarEnabled(false);
-        LinearLayout changes = vertical();
-        changesScroll.addView(changes);
-        for (ShoppingViewModel.PlanUpdateRow change : update.changes) {
-            LinearLayout card = vertical();
-            card.setPadding(dp(14), dp(12), dp(14), dp(12));
-            card.setBackground(roundRect(WHITE, BORDER, 15));
-            card.addView(text(change.title, 16, TEXT, true));
-            TextView quantityChange = text(change.servingChangeLabel(), 14, MUTED, false);
-            LinearLayout.LayoutParams quantityParams = new LinearLayout.LayoutParams(-1, -2);
-            quantityParams.topMargin = dp(5);
-            card.addView(quantityChange, quantityParams);
-            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-            cardParams.bottomMargin = dp(10);
-            changes.addView(card, cardParams);
-        }
-        LinearLayout.LayoutParams changesParams = new LinearLayout.LayoutParams(-1, -2);
-        changesParams.height = Math.min(dp(300), dp(88 * update.changes.size()));
-        sheet.addView(changesScroll, changesParams);
-
-        LinearLayout actions = new LinearLayout(requireContext());
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(52));
-        actionsParams.topMargin = dp(18);
-        sheet.addView(actions, actionsParams);
-        TextView keep = text("Giữ danh sách cũ", 14, GREEN, true);
-        keep.setGravity(Gravity.CENTER);
-        keep.setBackground(roundRect(WHITE, BORDER, 14));
-        actions.addView(keep, new LinearLayout.LayoutParams(0, -1, 1));
-        keep.setOnClickListener(v -> dialog.dismiss());
-        TextView refresh = text("Cập nhật", 15, WHITE, true);
-        refresh.setGravity(Gravity.CENTER);
-        refresh.setBackground(roundRect(GREEN, GREEN, 14));
-        LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(0, -1, 1);
-        refreshParams.leftMargin = dp(10);
-        actions.addView(refresh, refreshParams);
-        refresh.setOnClickListener(v -> {
-            viewModel.acceptPlanUpdate(update);
-            dialog.dismiss();
-            Toast.makeText(
-                            requireContext(),
-                            "Đã ghi nhận kế hoạch mới; mục nhập tay được giữ nguyên.",
-                            Toast.LENGTH_SHORT)
-                    .show();
-        });
-        dialog.setContentView(sheet);
-        dialog.show();
-    }
-
   private void renderEmpty(LinearLayout page) {
     ScrollView emptyScroll = new ScrollView(requireContext());
     emptyScroll.setFillViewport(true);
@@ -559,11 +458,6 @@ public final class ShoppingFragment extends Fragment {
   }
 
   private void renderItems(LinearLayout page, List<ShoppingListItem> items) {
-    TextView summary = text("Danh sách nguyên liệu lưu trên thiết bị.", 14, MUTED, false);
-    summary.setLineSpacing(dp(3), 1f);
-    LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
-    summaryParams.topMargin = dp(14);
-    page.addView(summary, summaryParams);
     int availableCount = 0;
     for (ShoppingListItem item : items)
       if (ShoppingViewModel.AVAILABLE.equals(item.status)) availableCount++;
@@ -640,22 +534,19 @@ public final class ShoppingFragment extends Fragment {
   }
 
   private void addShoppingTitle(LinearLayout page) {
-    TextView heading = text("Danh sách mua sắm", 23, TEXT, true);
-    LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-    page.addView(heading, headingParams);
     LinearLayout row = new LinearLayout(requireContext());
     row.setGravity(Gravity.CENTER_VERTICAL);
-    TextView subtitle = text("Danh sách nguyên liệu lưu trên thiết bị.", 14, MUTED, false);
-    row.addView(subtitle, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView heading = text("Danh sách mua sắm", 21, TEXT, true);
+    heading.setSingleLine(true);
+    heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    row.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
     TextView pantry = text("Tủ nguyên liệu", 12, GREEN, true);
     pantry.setGravity(Gravity.CENTER);
     pantry.setPadding(dp(8), 0, dp(8), 0);
     pantry.setBackground(roundRect(PALE_GREEN, PALE_GREEN, 18));
     row.addView(pantry, new LinearLayout.LayoutParams(-2, dp(40)));
     pantry.setOnClickListener(v -> host.onShoppingOpenPantry());
-    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-    rowParams.topMargin = dp(8);
-    page.addView(row, rowParams);
+    page.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
   }
 
   private void addFilterChip(LinearLayout parent, String label, String status) {

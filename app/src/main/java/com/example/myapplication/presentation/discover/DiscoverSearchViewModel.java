@@ -249,11 +249,26 @@ public final class DiscoverSearchViewModel extends ViewModel {
     }
 
     public boolean isPantryIngredientSelected(PantryIngredient item) {
-        return selectedPantryItemIds.contains(item.id);
+        return item != null && isPantryIngredientSelectable(item) && selectedPantryItemIds.contains(item.id);
     }
 
     public void togglePantryIngredient(PantryIngredient item) {
+        if (!isPantryIngredientSelectable(item)) return;
         if (!selectedPantryItemIds.remove(item.id)) selectedPantryItemIds.add(item.id);
+    }
+
+    public boolean isPantryIngredientSelectable(PantryIngredient item) {
+        return resolvePantryIngredientId(item) != null;
+    }
+
+    private String resolvePantryIngredientId(PantryIngredient item) {
+        if (item == null) return null;
+        if (item.ingredientId != null && !item.ingredientId.trim().isEmpty()) {
+            Ingredient direct = cookingIngredientCatalog.get(item.ingredientId);
+            return direct != null && direct.status == Ingredient.Status.ACTIVE ? direct.ingredientId : null;
+        }
+        String resolved = ingredientKey(item.name, null, false);
+        return resolved != null && resolved.startsWith("id:") ? resolved.substring(3) : null;
     }
 
     public void updateCookingPantry(List<PantryIngredient> items) {
@@ -261,7 +276,8 @@ public final class DiscoverSearchViewModel extends ViewModel {
         Set<String> usableIds = new LinkedHashSet<>();
         long now = System.currentTimeMillis();
         for (PantryIngredient item : items) {
-            if (isUsableCookingPantryItem(item, now)) usableIds.add(item.id);
+            if (isUsableCookingPantryItem(item, now) && isPantryIngredientSelectable(item))
+                usableIds.add(item.id);
         }
         selectedPantryItemIds.retainAll(usableIds);
     }
@@ -277,8 +293,8 @@ public final class DiscoverSearchViewModel extends ViewModel {
         long now = System.currentTimeMillis();
         for (PantryIngredient item : cookingPantry) {
             if (!isUsableCookingPantryItem(item, now) || !selectedPantryItemIds.contains(item.id)) continue;
-            String key = ingredientKey(item.name, item.ingredientId, false);
-            keys.add(key == null ? "unmatched:" + IngredientSuggestionMatcher.normalize(item.name) : key);
+            String ingredientId = resolvePantryIngredientId(item);
+            if (ingredientId != null) keys.add("id:" + ingredientId);
         }
         return keys;
     }

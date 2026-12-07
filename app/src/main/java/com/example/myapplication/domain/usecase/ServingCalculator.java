@@ -160,6 +160,22 @@ public final class ServingCalculator {
                     .compareTo(comparable.numerator.multiply(new BigDecimal(denominator)));
         }
 
+        /** Returns max(this - other, 0) without rounding the represented quantities. */
+        public ExactAmount subtractFloorAtZero(ExactAmount other) {
+            requireSameIngredient(other);
+            ExactAmount comparable = other.convertTo(unitId);
+            BigInteger commonFactor = denominator.gcd(comparable.denominator);
+            BigInteger leftMultiplier = comparable.denominator.divide(commonFactor);
+            BigInteger rightMultiplier = denominator.divide(commonFactor);
+            BigDecimal difference = numerator.multiply(new BigDecimal(leftMultiplier))
+                    .subtract(comparable.numerator.multiply(new BigDecimal(rightMultiplier)));
+            if (difference.signum() <= 0) {
+                return new ExactAmount(ingredientId, unitId, BigDecimal.ZERO, BigInteger.ONE);
+            }
+            return new ExactAmount(ingredientId, unitId, difference,
+                    denominator.multiply(leftMultiplier));
+        }
+
         /** Formats at most two decimal places. The returned string is for display only. */
         public String formatForDisplay(RoundingMode roundingMode, Locale locale) {
             Objects.requireNonNull(roundingMode, "roundingMode");
