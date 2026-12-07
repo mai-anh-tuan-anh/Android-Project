@@ -785,6 +785,12 @@ public class MainActivity extends AppCompatActivity
         if (screen != Screen.RECIPE_DETAIL) return;
         cookingReturnScreen = Screen.RECIPE_DETAIL;
         cookingMealPlanRecipeId = null;
+        for (PlannedRecipe planned : mealPlanViewModel.getMealPlanRecipes()) {
+            if (RecipeIdResolver.sameRecipe(planned.recipe.id, canonicalRecipeId)) {
+                cookingMealPlanRecipeId = planned.recipe.id;
+                break;
+            }
+        }
         cookingSessionViewModel.start(canonicalRecipeId, servings);
         screen = Screen.COOKING_SESSION;
         render();
@@ -801,7 +807,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     public void onCookingSessionCompleted() {
-        if (cookingReturnScreen == Screen.MEAL_PLAN && cookingMealPlanRecipeId != null) {
+        if (cookingMealPlanRecipeId != null) {
             mealPlanViewModel.removeMealPlanRecipe(cookingMealPlanRecipeId);
         }
         cookingMealPlanRecipeId = null;

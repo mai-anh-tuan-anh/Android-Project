@@ -186,11 +186,12 @@ public final class ShoppingFragment extends Fragment {
             getViewLifecycleOwner(),
             result -> {
               if (result == null || !isAdded()) return;
-              Toast.makeText(
-                      requireContext(),
-                      result.success ? "Đã tạo danh sách mua sắm." : result.message,
-                      Toast.LENGTH_LONG)
-                  .show();
+              if (!result.success)
+                Toast.makeText(
+                        requireContext(),
+                        result.message == null ? "Không thể tạo danh sách mua sắm." : result.message,
+                        Toast.LENGTH_SHORT)
+                    .show();
             });
     viewModel
         .shoppingState()
