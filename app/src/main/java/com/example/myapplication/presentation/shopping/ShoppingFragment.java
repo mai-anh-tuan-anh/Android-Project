@@ -559,11 +559,6 @@ public final class ShoppingFragment extends Fragment {
   }
 
   private void renderItems(LinearLayout page, List<ShoppingListItem> items) {
-    TextView summary = text("Danh sách nguyên liệu lưu trên thiết bị.", 14, MUTED, false);
-    summary.setLineSpacing(dp(3), 1f);
-    LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
-    summaryParams.topMargin = dp(14);
-    page.addView(summary, summaryParams);
     int availableCount = 0;
     for (ShoppingListItem item : items)
       if (ShoppingViewModel.AVAILABLE.equals(item.status)) availableCount++;
@@ -645,8 +640,8 @@ public final class ShoppingFragment extends Fragment {
     page.addView(heading, headingParams);
     LinearLayout row = new LinearLayout(requireContext());
     row.setGravity(Gravity.CENTER_VERTICAL);
-    TextView subtitle = text("Danh sách nguyên liệu lưu trên thiết bị.", 14, MUTED, false);
-    row.addView(subtitle, new LinearLayout.LayoutParams(0, -2, 1));
+    View spacer = new View(requireContext());
+    row.addView(spacer, new LinearLayout.LayoutParams(0, dp(1), 1));
     TextView pantry = text("Tủ nguyên liệu", 12, GREEN, true);
     pantry.setGravity(Gravity.CENTER);
     pantry.setPadding(dp(8), 0, dp(8), 0);

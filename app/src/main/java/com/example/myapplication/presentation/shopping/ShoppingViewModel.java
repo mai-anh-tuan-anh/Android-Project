@@ -119,6 +119,7 @@ public final class ShoppingViewModel extends ViewModel {
                 if (ingredient == null || ingredient.status != Ingredient.Status.ACTIVE) {
                     throw new IllegalStateException("Thiếu nguyên liệu trong danh mục chuẩn của " + recipe.title);
                 }
+                if (line.amount == null && isHouseholdCookingWater(ingredient)) continue;
                 if (line.amount == null) {
                     String note = source.qualitativeNote == null ? "" : source.qualitativeNote.trim();
                     String key = source.ingredientId + "|QUAL|" + note.toLowerCase(Locale.ROOT);
@@ -174,6 +175,22 @@ public final class ShoppingViewModel extends ViewModel {
             }
         }
         return items;
+    }
+
+    private static boolean isHouseholdCookingWater(Ingredient ingredient) {
+        if (ingredient == null) return false;
+        if (isHouseholdWaterName(ingredient.canonicalName)) return true;
+        for (String alias : ingredient.aliases) {
+            if (isHouseholdWaterName(alias)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isHouseholdWaterName(String name) {
+        String normalized = normalizeIngredientName(name);
+        return "nuoc".equals(normalized) || "nuoc loc".equals(normalized)
+                || "nuoc may".equals(normalized) || "nuoc sach".equals(normalized)
+                || "water".equals(normalized);
     }
 
     private static boolean isBelowHundredth(ExactAmount amount) {

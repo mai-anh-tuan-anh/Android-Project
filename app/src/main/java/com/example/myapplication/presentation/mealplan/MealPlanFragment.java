@@ -228,6 +228,14 @@ public final class MealPlanFragment extends Fragment {
       sp.bottomMargin = dp(22);
       page.addView(summary, sp);
     }
+    if (!planned.isEmpty()) {
+      TextView more = button("＋     Thêm món khác", false);
+      more.setTextColor(GREEN);
+      LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, dp(48));
+      mp.bottomMargin = dp(12);
+      page.addView(more, mp);
+      more.setOnClickListener(v -> host.onMealPlanOpenPicker());
+    }
     ScrollView scroll = new ScrollView(requireContext());
     scroll.setTag("mealplan-scroll");
     if (planned.isEmpty()) scroll.setFillViewport(true);
@@ -273,13 +281,6 @@ public final class MealPlanFragment extends Fragment {
     } else {
       for (int i = 0; i < planned.size(); i++)
         addRecipeCard(content, planned.get(i), i, planned.size());
-      TextView more = button("＋     Thêm món khác", false);
-      more.setTextColor(GREEN);
-      LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, dp(52));
-      mp.topMargin = dp(14);
-      mp.bottomMargin = dp(14);
-      content.addView(more, mp);
-      more.setOnClickListener(v -> host.onMealPlanOpenPicker());
     }
     page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     if (!planned.isEmpty()) {
