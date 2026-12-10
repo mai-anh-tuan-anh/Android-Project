@@ -9,6 +9,8 @@ import com.example.myapplication.domain.model.CookingStep;
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.model.RecipeIngredient;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository;
+import com.example.myapplication.domain.repository.CookingSessionStore;
+import com.example.myapplication.domain.repository.CookingSessionStore.Checkpoint;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository.Lookup;
 import com.example.myapplication.presentation.cooking.CookingSessionViewModel.Failure;
 
@@ -45,6 +47,68 @@ public final class CookingSessionViewModelTest {
     }
 
     @After public void tearDown() { ArchTaskExecutor.getInstance().setDelegate(null); }
+
+    @Test public void restoresRemovedRecipeWithoutReadingCatalogOrReplayingCompletion() {
+        catalog.lookup = Lookup.removed();
+        CookingSession saved = CookingSession.start("saved-session", sample(), 4, 1000).next();
+        CookingTimer finished = CookingTimer.ready(saved.timerInput()).startOrResume(1).refresh(300_001);
+        MemoryStore store = new MemoryStore(new Checkpoint(3, saved, "sample-canh-chua-ca", "11", elapsed,
+                singletonList(finished)));
+        model = persistentModel(store);
+        assertEquals(0, catalog.reads);
+        assertTrue(model.state().getValue().offerResume);
+        assertFalse(model.canStart());
+        assertEquals("sample-canh-chua-ca", model.plannedRecipeId());
+        model.start(RECIPE, 2);
+        assertSame(saved, session());
+        model.resume();
+        assertEquals(CookingTimer.Status.FINISHED, model.currentTimer().status);
+        assertNull(model.takeTimerCompletion());
+        assertNull(model.takeTerminalEvent());
+        model.next();
+        model.next();
+        model.complete();
+        assertEquals("saved-session", session().completion().sessionId);
+        assertEquals(CookingSession.Status.COMPLETED, model.takeTerminalEvent());
+        model.complete();
+        assertNull(model.takeTerminalEvent());
+        model = persistentModel(store);
+        assertNull(model.state().getValue());
+        assertNull(model.takeTerminalEvent());
+        assertTrue(model.canStart());
+    }
+
+    @Test public void cancelClearsTheCheckpointAndTimerTicksDoNotWrite() {
+        MemoryStore store = new MemoryStore(null);
+        model = persistentModel(store);
+        startSample();
+        model.next();
+        model.startOrResumeTimer();
+        long revision = store.record.revision;
+        elapsed += 1000;
+        assertTrue(model.refreshTimers());
+        assertEquals(revision, store.record.revision);
+        model.cancel();
+        assertEquals(CookingSession.Status.CANCELED, model.takeTerminalEvent());
+        assertNull(store.record.session);
+        assertNull(persistentModel(store).state().getValue());
+    }
+
+    private CookingSessionViewModel persistentModel(CookingSessionStore store) {
+        return new CookingSessionViewModel(catalog, Runnable::run, Runnable::run,
+                () -> clock, () -> "new-session", () -> elapsed, store, () -> "11");
+    }
+
+    private static final class MemoryStore implements CookingSessionStore {
+        Checkpoint record;
+        MemoryStore(Checkpoint record) { this.record = record; }
+        @Override public Checkpoint read(String boot, long now) { return record; }
+        @Override public boolean save(Checkpoint checkpoint) {
+            if (record != null && checkpoint.revision <= record.revision) return false;
+            record = checkpoint;
+            return true;
+        }
+    }
 
     @Test public void startsWithExactRecipeAndServingsAndCalculatesIngredientsOnce() {
         Recipe recipe = sample();

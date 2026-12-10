@@ -103,8 +103,7 @@ public final class CookingSessionFragment extends Fragment {
         CookingSessionViewModel.State state = model.state().getValue();
         CookingSession session = state == null ? null : state.session;
         if (session == null) exit(false);
-        else if (session.status == CookingSession.Status.ACTIVE) model.pause();
-        else if (session.status == CookingSession.Status.PAUSED) model.resume();
+        else if (session.status == CookingSession.Status.ACTIVE && !state.offerResume) model.pause();
         else exit(false);
     }
 
@@ -120,11 +119,11 @@ public final class CookingSessionFragment extends Fragment {
         timerOpen = false;
         String title = "Nấu từng bước";
         if (session != null) {
-            if (session.status == CookingSession.Status.PAUSED) title = "Tiếp tục nấu";
+            if (session.status == CookingSession.Status.PAUSED || state.offerResume) title = "Tiếp tục nấu";
             else if (session.status == CookingSession.Status.COMPLETED) title = "Hoàn thành";
             else title = session.snapshot.recipeTitle;
         }
-        header(title, session != null && session.status == CookingSession.Status.ACTIVE);
+        header(title, session != null && session.status == CookingSession.Status.ACTIVE && !state.offerResume);
         ScrollView scroll = new ScrollView(requireContext());
         LinearLayout body = column();
         scroll.addView(body);
@@ -136,7 +135,7 @@ public final class CookingSessionFragment extends Fragment {
             return;
         }
 
-        switch (session.status) {
+        switch (state.offerResume ? CookingSession.Status.PAUSED : session.status) {
             case ACTIVE:
                 showStep(body, session);
                 break;
@@ -209,10 +208,7 @@ public final class CookingSessionFragment extends Fragment {
         LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1);
         left.setMarginEnd(dp(8));
         controls.addView(previous, left);
-        TextView next = session.isLastStep() ? button("Hoàn thành món", true, () -> {
-            model.complete();
-            ((Host) requireActivity()).onCookingSessionCompleted();
-        })
+        TextView next = session.isLastStep() ? button("Hoàn thành món", true, model::complete)
                 : button("Hoàn thành bước", true, model::next);
         controls.addView(next, new LinearLayout.LayoutParams(0, -2, 1.35f));
         add(root, controls, 8);
@@ -313,10 +309,7 @@ public final class CookingSessionFragment extends Fragment {
                 .setTitle("Kết thúc phiên nấu?")
                 .setMessage("Tiến độ của phiên này sẽ kết thúc.")
                 .setNegativeButton("Tiếp tục nấu", null)
-                .setPositiveButton("Kết thúc", (dialog, which) -> {
-                    model.cancel();
-                    exit(false);
-                })
+                .setPositiveButton("Kết thúc", (dialog, which) -> model.cancel())
                 .create();
         cancelDialog.setOnDismissListener(dialog -> cancelDialog = null);
         cancelDialog.show();

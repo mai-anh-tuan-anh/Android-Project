@@ -31,6 +31,25 @@ public final class CookingTimer {
                 0, input.durationSeconds * 1000L);
     }
 
+    public static CookingTimer restore(String sessionId, String stepId, int duration, Status status,
+                                       long deadline, long remaining, boolean sameBoot, long now) {
+        long max = duration * 1000L;
+        if (duration <= 0 || remaining < 0 || remaining > max || (status == Status.RUNNING) != (deadline > 0)
+                || (status == Status.READY && remaining != max) || (status == Status.FINISHED && remaining != 0)
+                || (status == Status.PAUSED && remaining == 0)) {
+            throw new IllegalArgumentException("Invalid persisted timer");
+        }
+        if (status == Status.RUNNING) {
+            if (!sameBoot || deadline - now > max) {
+                status = remaining == 0 ? Status.FINISHED : Status.PAUSED;
+                deadline = 0;
+            } else {
+                return new CookingTimer(sessionId, stepId, duration, Status.RUNNING, deadline, 0).refresh(now);
+            }
+        }
+        return new CookingTimer(sessionId, stepId, duration, status, 0, remaining);
+    }
+
     public long remainingMillis(long now) {
         return status == Status.RUNNING ? Math.max(0, deadlineElapsedMillis - now) : fixedRemainingMillis;
     }

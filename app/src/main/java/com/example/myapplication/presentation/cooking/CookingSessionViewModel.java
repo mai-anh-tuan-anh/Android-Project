@@ -9,6 +9,9 @@ import com.example.myapplication.domain.model.CookingSession.TimerInput;
 import com.example.myapplication.domain.model.CookingTimer;
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository;
+import com.example.myapplication.domain.repository.CookingSessionStore;
+import com.example.myapplication.domain.repository.CookingSessionStore.Checkpoint;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository.Lookup;
 import com.example.myapplication.domain.usecase.ServingCalculator;
 
@@ -33,7 +36,15 @@ public final class CookingSessionViewModel extends ViewModel {
     private final LongSupplier clock;
     private final LongSupplier elapsedClock;
     private final Supplier<String> sessionIds;
+    private final CookingSessionStore store;
     private final MutableLiveData<State> state = new MutableLiveData<>();
+    private final MutableLiveData<String> storageError = new MutableLiveData<>();
+    private boolean ready;
+    private boolean ending;
+    private long revision;
+    private String bootId;
+    private String plannedRecipeId;
+    private CookingSession.Status terminalEvent;
     // Only the current session can have entries in this map. Within that session, step IDs are unique.
     private final Map<String, CookingTimer> timers = new LinkedHashMap<>();
     private final ArrayDeque<CookingTimer> timerCompletions = new ArrayDeque<>();
@@ -41,23 +52,77 @@ public final class CookingSessionViewModel extends ViewModel {
 
     public CookingSessionViewModel(RecipeCatalogRepository catalog, Executor io, Executor main,
                                    LongSupplier clock, Supplier<String> sessionIds, LongSupplier elapsedClock) {
+        this(catalog, io, main, clock, sessionIds, elapsedClock, null, () -> null);
+    }
+
+    public CookingSessionViewModel(RecipeCatalogRepository catalog, Executor io, Executor main,
+                                   LongSupplier clock, Supplier<String> sessionIds, LongSupplier elapsedClock,
+                                   CookingSessionStore store, Supplier<String> bootIdentity) {
         this.catalog = catalog;
         this.io = io;
         this.main = main;
         this.clock = clock;
         this.elapsedClock = elapsedClock;
         this.sessionIds = sessionIds;
+        this.store = store;
+        ready = store == null;
+        if (store != null) io.execute(() -> {
+            try {
+                String boot = bootIdentity.get();
+                Checkpoint record = store.read(boot, elapsedClock.getAsLong());
+                main.execute(() -> restore(record, boot));
+            } catch (java.io.IOException | RuntimeException error) {
+                main.execute(() -> storageError.setValue("Không thể đọc phiên nấu đã lưu."));
+            }
+        });
     }
 
     public LiveData<State> state() { return state; }
+    public LiveData<String> storageError() { return storageError; }
+    public boolean canStart() { return ready && !ending && state.getValue() == null; }
+    public boolean hasUnfinished() {
+        State value = state.getValue();
+        return value != null && value.session != null && (value.session.status == CookingSession.Status.ACTIVE
+                || value.session.status == CookingSession.Status.PAUSED);
+    }
+    public String plannedRecipeId() { return plannedRecipeId; }
+
+    public CookingSession.Status takeTerminalEvent() {
+        CookingSession.Status result = terminalEvent;
+        terminalEvent = null;
+        return result;
+    }
+
+    private void restore(Checkpoint record, String boot) {
+        bootId = boot;
+        ready = true;
+        if (record == null) return;
+        revision = record.revision;
+        if (record.session == null) return;
+        plannedRecipeId = record.plannedRecipeId;
+        for (CookingTimer timer : record.timers) timers.put(timer.stepId, timer);
+        state.setValue(new State(record.session, null, true));
+        if (!timers.isEmpty()) checkpoint(record.session);
+    }
+
+    public void offerResume() {
+        if (hasUnfinished() && !ending) state.setValue(new State(state.getValue().session, null, true));
+    }
 
     public void start(String recipeId, int servings) {
-        if (state.getValue() != null) return;
+        start(recipeId, servings, null);
+    }
+
+    public void start(String recipeId, int servings, String plannedId) {
+        if (!canStart()) return;
+        plannedRecipeId = plannedId;
         int startRequest = ++request;
         state.setValue(new State(null, null));
-        CompletableFuture.supplyAsync(() -> load(recipeId, servings), io)
+        CompletableFuture.supplyAsync(() -> load(RecipeIdResolver.canonicalId(recipeId), servings), io)
                 .whenCompleteAsync((result, error) -> {
-                    if (startRequest == request) state.setValue(error == null ? result : failure(Failure.CATALOG_ERROR));
+                    if (startRequest != request) return;
+                    if (error == null && result.session != null) checkpoint(result.session);
+                    state.setValue(error == null ? result : failure(Failure.CATALOG_ERROR));
                 }, main);
     }
 
@@ -84,13 +149,19 @@ public final class CookingSessionViewModel extends ViewModel {
     public void next() { update(CookingSession::next); }
     public void previous() { update(CookingSession::previous); }
     public void pause() { update(CookingSession::pause); }
-    public void resume() { update(CookingSession::resume); }
+    public void resume() {
+        if (ending || !hasUnfinished()) return;
+        State current = state.getValue();
+        if (current.session.status == CookingSession.Status.PAUSED) update(CookingSession::resume);
+        else if (current.offerResume) state.setValue(new State(current.session, null));
+    }
     public void complete() { update(session -> session.complete(clock.getAsLong())); }
     public void cancel() { update(session -> session.cancel(clock.getAsLong())); }
 
     public CookingTimer currentTimer() {
         State current = state.getValue();
-        TimerInput input = current == null || current.session == null ? null : current.session.timerInput();
+        TimerInput input = current == null || current.session == null || current.offerResume || ending
+                ? null : current.session.timerInput();
         if (input == null) return null;
         CookingTimer timer = timers.get(input.stepId);
         return timer == null ? CookingTimer.ready(input) : timer;
@@ -108,40 +179,51 @@ public final class CookingSessionViewModel extends ViewModel {
                 && timer.status != CookingTimer.Status.PAUSED)) return;
         pauseRunningTimer(now);
         timers.put(timer.stepId, timer.startOrResume(now));
+        checkpoint(state.getValue().session);
     }
 
     public void pauseTimer() {
         long now = elapsedClock.getAsLong();
         refreshTimers(now);
         CookingTimer timer = currentTimer();
-        if (timer != null && timer.status == CookingTimer.Status.RUNNING) timers.put(timer.stepId, timer.pause(now));
+        if (timer != null && timer.status == CookingTimer.Status.RUNNING) {
+            timers.put(timer.stepId, timer.pause(now));
+            checkpoint(state.getValue().session);
+        }
     }
 
     public void resetTimer() {
         refreshTimers();
         CookingTimer timer = currentTimer();
-        if (timer != null) timers.put(timer.stepId, timer.reset());
+        if (timer != null) {
+            timers.put(timer.stepId, timer.reset());
+            checkpoint(state.getValue().session);
+        }
     }
 
     public boolean refreshTimers() { return refreshTimers(elapsedClock.getAsLong()); }
 
     private boolean refreshTimers(long now) {
+        if (ending) return false;
         boolean running = false;
+        boolean changed = false;
         for (Map.Entry<String, CookingTimer> entry : timers.entrySet()) {
             CookingTimer timer = entry.getValue();
             CookingTimer refreshed = timer.refresh(now);
             if (refreshed != timer) {
                 entry.setValue(refreshed);
-                timerCompletions.add(refreshed);
+                if (!state.getValue().offerResume) timerCompletions.add(refreshed);
+                changed = true;
             }
             running |= refreshed.status == CookingTimer.Status.RUNNING;
         }
+        if (changed) checkpoint(state.getValue().session);
         return running;
     }
 
     public CookingTimer takeTimerCompletion() { return timerCompletions.poll(); }
 
-    /** In-memory snapshots for a future store. Unopened step timers default to READY. */
+    /** Unopened step timers default to READY. */
     public List<CookingTimer> timerSnapshots() {
         refreshTimers();
         return Collections.unmodifiableList(new ArrayList<>(timers.values()));
@@ -157,8 +239,10 @@ public final class CookingSessionViewModel extends ViewModel {
     }
 
     public void leave() {
+        if (ending) return;
         ++request;
         clearTimers();
+        plannedRecipeId = null;
         state.setValue(null);
     }
 
@@ -169,17 +253,47 @@ public final class CookingSessionViewModel extends ViewModel {
 
     private void update(UnaryOperator<CookingSession> transition) {
         State current = state.getValue();
-        if (current == null || current.session == null) return;
+        if (ending || current == null || current.session == null) return;
         CookingSession updated = transition.apply(current.session);
         if (updated == current.session) return;
         if (updated.status == CookingSession.Status.COMPLETED || updated.status == CookingSession.Status.CANCELED) {
-            clearTimers();
+            ending = true;
+            save(null, () -> {
+                ending = false;
+                clearTimers();
+                terminalEvent = updated.status;
+                state.setValue(new State(updated, null));
+            }, () -> ending = false);
+            return;
         } else {
             long now = elapsedClock.getAsLong();
             refreshTimers(now);
             if (updated.status == CookingSession.Status.PAUSED) pauseRunningTimer(now);
         }
+        checkpoint(updated);
         state.setValue(new State(updated, null));
+    }
+
+    private void checkpoint(CookingSession session) { save(session, () -> {}, () -> {}); }
+
+    private void save(CookingSession session, Runnable success, Runnable failure) {
+        if (store == null) {
+            success.run();
+            return;
+        }
+        Checkpoint record = new Checkpoint(++revision, session, plannedRecipeId, bootId,
+                elapsedClock.getAsLong(), new ArrayList<>(timers.values()));
+        io.execute(() -> {
+            try {
+                if (!store.save(record)) throw new java.io.IOException("Stale cooking checkpoint");
+                main.execute(success);
+            } catch (java.io.IOException | RuntimeException error) {
+                main.execute(() -> {
+                    failure.run();
+                    storageError.setValue("Không thể lưu tiến độ nấu. Vui lòng thử lại.");
+                });
+            }
+        });
     }
 
     private static State failure(Failure failure) { return new State(null, failure); }
@@ -187,10 +301,16 @@ public final class CookingSessionViewModel extends ViewModel {
     public static final class State {
         public final CookingSession session;
         public final Failure failure;
+        public final boolean offerResume;
 
         private State(CookingSession session, Failure failure) {
+            this(session, failure, false);
+        }
+
+        private State(CookingSession session, Failure failure, boolean offerResume) {
             this.session = session;
             this.failure = failure;
+            this.offerResume = offerResume;
         }
     }
 }

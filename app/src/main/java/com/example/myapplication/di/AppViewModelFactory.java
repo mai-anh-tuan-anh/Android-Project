@@ -72,7 +72,16 @@ public final class AppViewModelFactory implements ViewModelProvider.Factory {
         if (modelClass == CookingSessionViewModel.class) {
             return (T) new CookingSessionViewModel(appContainer.recipeCatalogRepository, appContainer.ioExecutor,
                     ContextCompat.getMainExecutor(application), System::currentTimeMillis,
-                    () -> UUID.randomUUID().toString(), SystemClock::elapsedRealtime);
+                    () -> UUID.randomUUID().toString(), SystemClock::elapsedRealtime,
+                    appContainer.cookingSessionStore, () -> {
+                        try {
+                            int boot = android.provider.Settings.Global.getInt(application.getContentResolver(),
+                                    android.provider.Settings.Global.BOOT_COUNT, -1);
+                            return boot < 0 ? null : Integer.toString(boot);
+                        } catch (SecurityException unavailable) {
+                            return null;
+                        }
+                    });
         }
         throw new IllegalArgumentException("Unknown ViewModel class: " + modelClass.getName());
     }

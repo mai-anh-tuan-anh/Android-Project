@@ -243,7 +243,15 @@ public class MainActivity extends AppCompatActivity
         personalDataViewModel.seedDesignPreviewIfNeeded(PreviewRecipeCatalog.designRecipes());
         restoreAppState(savedInstanceState);
         if (screen == Screen.COOKING_SESSION && cookingSessionViewModel.state().getValue() == null)
-            screen = cookingReturnScreen;
+            screen = Screen.MEAL_PLAN;
+        cookingSessionViewModel.storageError().observe(this, message -> {
+            if (message != null) android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+        });
+        cookingSessionViewModel.state().observe(this, value -> {
+            CookingSession.Status terminal = cookingSessionViewModel.takeTerminalEvent();
+            if (terminal == CookingSession.Status.COMPLETED) onCookingSessionCompleted();
+            if (terminal == CookingSession.Status.CANCELED) onCookingSessionExit(false);
+        });
         searchViewModel.setSearchQuery(discoverSearchQuery);
         restoreMealPlanState(savedInstanceState);
         if (screen == Screen.PANTRY) pantryViewModel.refreshItems();
@@ -782,7 +790,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     public void onDiscoverStartCooking(String canonicalRecipeId, int servings) {
-        if (screen != Screen.RECIPE_DETAIL) return;
+        if (screen != Screen.RECIPE_DETAIL || !allowCookingStart()) return;
         cookingReturnScreen = Screen.RECIPE_DETAIL;
         cookingMealPlanRecipeId = null;
         for (PlannedRecipe planned : mealPlanViewModel.getMealPlanRecipes()) {
@@ -791,7 +799,7 @@ public class MainActivity extends AppCompatActivity
                 break;
             }
         }
-        cookingSessionViewModel.start(canonicalRecipeId, servings);
+        cookingSessionViewModel.start(canonicalRecipeId, servings, cookingMealPlanRecipeId);
         screen = Screen.COOKING_SESSION;
         render();
     }
@@ -799,6 +807,12 @@ public class MainActivity extends AppCompatActivity
     @Override
     public void onCookingSessionExit(boolean discover) {
         if (screen != Screen.COOKING_SESSION) return;
+        if (cookingSessionViewModel.hasUnfinished()) {
+            cookingSessionViewModel.offerResume();
+            screen = Screen.MEAL_PLAN;
+            render();
+            return;
+        }
         cookingSessionViewModel.leave();
         cookingMealPlanRecipeId = null;
         screen = discover ? Screen.DISCOVER : cookingReturnScreen;
@@ -837,7 +851,8 @@ public class MainActivity extends AppCompatActivity
         cookingSessionViewModel.leave();
         cookingReturnScreen = Screen.MEAL_PLAN;
         cookingMealPlanRecipeId = next.recipe.id;
-        cookingSessionViewModel.start(RecipeIdResolver.canonicalId(next.recipe.id), next.servings);
+        cookingSessionViewModel.start(RecipeIdResolver.canonicalId(next.recipe.id), next.servings,
+                cookingMealPlanRecipeId);
         render();
     }
 
@@ -931,12 +946,30 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     public void onMealPlanStartCooking(String recipeId, int servings) {
-        if (recipeId == null || recipeId.trim().isEmpty()) return;
+        if (recipeId == null || recipeId.trim().isEmpty() || !allowCookingStart()) return;
         cookingReturnScreen = Screen.MEAL_PLAN;
         cookingMealPlanRecipeId = recipeId;
-        cookingSessionViewModel.start(RecipeIdResolver.canonicalId(recipeId), servings);
+        cookingSessionViewModel.start(RecipeIdResolver.canonicalId(recipeId), servings, cookingMealPlanRecipeId);
         screen = Screen.COOKING_SESSION;
         render();
+    }
+
+    @Override public void onMealPlanResumeCooking() {
+        if (!cookingSessionViewModel.hasUnfinished()) return;
+        cookingReturnScreen = Screen.MEAL_PLAN;
+        cookingMealPlanRecipeId = cookingSessionViewModel.plannedRecipeId();
+        cookingSessionViewModel.offerResume();
+        screen = Screen.COOKING_SESSION;
+        render();
+    }
+
+    private boolean allowCookingStart() {
+        if (cookingSessionViewModel.canStart()) return true;
+        String message = cookingSessionViewModel.hasUnfinished()
+                ? "Bạn có phiên nấu đang dở. Mở Nấu hôm nay để tiếp tục."
+                : "Chưa thể mở phiên nấu mới.";
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
+        return false;
     }
 
     @Override

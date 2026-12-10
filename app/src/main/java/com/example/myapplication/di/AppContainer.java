@@ -24,6 +24,8 @@ import com.example.myapplication.domain.repository.PersonalDataRepository;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository;
 import com.example.myapplication.domain.repository.SearchHistoryRepository;
 import com.example.myapplication.data.local.storage.SharedPreferencesSearchHistoryRepository;
+import com.example.myapplication.data.local.storage.AtomicCookingSessionStore;
+import com.example.myapplication.domain.repository.CookingSessionStore;
 
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -43,6 +45,7 @@ public final class AppContainer {
     public final RecipeImageLoader recipeImageLoader;
     public final SearchHistoryRepository searchHistoryRepository;
     public final ExecutorService ioExecutor;
+    public final CookingSessionStore cookingSessionStore;
 
     public AppContainer(Application application) {
         this(application, new FirebaseCatalogRemoteDataSource(),
@@ -65,6 +68,8 @@ public final class AppContainer {
                         LiveData<Boolean> connectivity,
                         String syncPreferenceName) {
         ioExecutor = worker("bep-nha-data-io");
+        cookingSessionStore = new AtomicCookingSessionStore(new File(application.getFilesDir(),
+                "cooking-session-" + syncPreferenceName + ".bin"));
         personalDataRepository = personalData;
         recipeCatalogRepository = localCatalog;
         catalogConnectivity = connectivity;
