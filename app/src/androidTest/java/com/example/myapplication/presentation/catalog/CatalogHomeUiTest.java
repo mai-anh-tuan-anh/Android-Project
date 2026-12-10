@@ -58,6 +58,26 @@ public final class CatalogHomeUiTest {
     private static final String REMOVAL = "{\"meta\":{\"schemaVersion\":1,\"revision\":13},"
             + "\"removed\":{\"recipe-soup\":{\"removedAtMillis\":1780200000000}}}";
 
+    @Test public void publishedPreviewIdOpensFullRecipeFromPersonalHistory() throws Exception {
+        String id = "preview-vn-canh-ca-chua-trung";
+        Recipe preview = PreviewRecipeCatalog.designRecipes().stream()
+                .filter(recipe -> id.equals(recipe.id)).findFirst().get();
+        try (Fixture fixture = new Fixture(false)) {
+            fixture.local.applySnapshot(snapshot("catalog/snapshot-v1.json")
+                    .replace("recipe-soup", id).replace("Canh mẫu kiểm thử", preview.title));
+            fixture.personal.recordViewedRecipe(preview);
+            try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+                visible("Đang ngoại tuyến");
+                onView(withText("Kho của tôi")).perform(click());
+                onView(withText(preview.title)).perform(scrollTo(), click());
+                visible("3 người");
+                visible("Bắt đầu nấu");
+                assertEquals(id, fixture.personal.getHistory().stream()
+                        .filter(recipe -> recipe.title.equals(preview.title)).findFirst().get().id);
+            }
+        }
+    }
+
     @Test public void savedLegacyHistoryOpensCanonicalDetailAndHonorsRemoval() throws Exception {
         String legacyId = RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP;
         Recipe legacy = PreviewRecipeCatalog.designRecipes().stream()

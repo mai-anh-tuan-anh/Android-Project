@@ -237,7 +237,7 @@ public final class DiscoverFragment extends Fragment {
                     || screen == Screen.CATEGORY_RECIPES || screen == Screen.NEW_RECIPES
                     || screen == Screen.SEARCH_RESULTS || screen == Screen.WHAT_TO_COOK_INGREDIENTS
                     || screen == Screen.WHAT_TO_COOK_RESULTS
-                    || (screen == Screen.RECIPE_DETAIL && PREVIEW_DEMO_ID.equals(detailRecipeId))))) {
+                    || (screen == Screen.RECIPE_DETAIL && previewRecipeById(detailRecipeId) != null)))) {
                 render();
             }
         });
@@ -339,17 +339,15 @@ public final class DiscoverFragment extends Fragment {
         return CATALOG_DEMO_ID.equals(id) ? PREVIEW_DEMO_ID : id;
     }
 
-    private boolean demoRemoved() {
-        return homeCatalog != null && homeCatalog.removedRecipeIds.contains(CATALOG_DEMO_ID);
-    }
-
     private List<Recipe> publicRecipes() {
         Map<String, Recipe> recipes = new LinkedHashMap<>();
         if (homeCatalog != null) {
             for (Recipe recipe : homeCatalog.recipes) recipes.put(personalId(recipe.id), recipe);
         }
         for (Recipe preview : PreviewRecipeCatalog.designRecipes()) {
-            if (!PREVIEW_DEMO_ID.equals(preview.id) || !demoRemoved()) recipes.putIfAbsent(preview.id, preview);
+            if (homeCatalog == null || !homeCatalog.removedRecipeIds.contains(RecipeIdResolver.canonicalId(preview.id))) {
+                recipes.putIfAbsent(preview.id, preview);
+            }
         }
         return new ArrayList<>(recipes.values());
     }
@@ -364,11 +362,10 @@ public final class DiscoverFragment extends Fragment {
     private boolean usesCatalogDetail() {
         if (previewRecipeById(detailRecipeId) == null) return true;
         String catalogId = RecipeIdResolver.canonicalId(detailRecipeId);
-        if (detailRecipeId.equals(catalogId)) return false;
-        // Keep the personal ID while routing explicit aliases to available or removed catalog entries.
-        return isDiscoverRoute(detailReturnScreen) || (homeCatalog != null
-                && (homeCatalog.removedRecipeIds.contains(catalogId)
-                || homeCatalog.recipes.stream().anyMatch(recipe -> catalogId.equals(recipe.id))));
+        if (homeCatalog != null && (homeCatalog.removedRecipeIds.contains(catalogId)
+                || homeCatalog.recipes.stream().anyMatch(recipe -> catalogId.equals(recipe.id)))) return true;
+        // The existing demo alias can enter catalog detail before the first snapshot is available.
+        return !detailRecipeId.equals(catalogId) && isDiscoverRoute(detailReturnScreen);
     }
 
     private Recipe detailPersonalRecipe() {
