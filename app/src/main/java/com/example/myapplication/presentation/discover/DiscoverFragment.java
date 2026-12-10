@@ -37,6 +37,7 @@ import com.example.myapplication.di.AppViewModelFactory;
 import com.example.myapplication.data.image.RecipeImageLoader;
 import com.example.myapplication.domain.catalog.PreviewRecipeCatalog;
 import com.example.myapplication.domain.catalog.IngredientSuggestionMatcher;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 import com.example.myapplication.domain.model.Ingredient;
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository.Catalog;
@@ -85,8 +86,8 @@ public final class DiscoverFragment extends Fragment {
     private static final int MUTED = Color.rgb(88, 102, 92);
     private static final int BORDER = Color.rgb(220, 228, 220);
     private static final int WHITE = Color.WHITE;
-    private static final String PREVIEW_DEMO_ID = "sample-canh-chua-ca";
-    private static final String CATALOG_DEMO_ID = "recipe-0001";
+    private static final String PREVIEW_DEMO_ID = RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP;
+    private static final String CATALOG_DEMO_ID = RecipeIdResolver.CATALOG_SOUR_FISH_SOUP;
     private Host host;
     private FrameLayout root;
     private LinearLayout pageRoot;
@@ -236,7 +237,7 @@ public final class DiscoverFragment extends Fragment {
                     || screen == Screen.CATEGORY_RECIPES || screen == Screen.NEW_RECIPES
                     || screen == Screen.SEARCH_RESULTS || screen == Screen.WHAT_TO_COOK_INGREDIENTS
                     || screen == Screen.WHAT_TO_COOK_RESULTS
-                    || (screen == Screen.RECIPE_DETAIL && PREVIEW_DEMO_ID.equals(detailRecipeId))))) {
+                    || (screen == Screen.RECIPE_DETAIL && previewRecipeById(detailRecipeId) != null)))) {
                 render();
             }
         });
@@ -338,17 +339,15 @@ public final class DiscoverFragment extends Fragment {
         return CATALOG_DEMO_ID.equals(id) ? PREVIEW_DEMO_ID : id;
     }
 
-    private boolean demoRemoved() {
-        return homeCatalog != null && homeCatalog.removedRecipeIds.contains(CATALOG_DEMO_ID);
-    }
-
     private List<Recipe> publicRecipes() {
         Map<String, Recipe> recipes = new LinkedHashMap<>();
         if (homeCatalog != null) {
             for (Recipe recipe : homeCatalog.recipes) recipes.put(personalId(recipe.id), recipe);
         }
         for (Recipe preview : PreviewRecipeCatalog.designRecipes()) {
-            if (!PREVIEW_DEMO_ID.equals(preview.id) || !demoRemoved()) recipes.putIfAbsent(preview.id, preview);
+            if (homeCatalog == null || !homeCatalog.removedRecipeIds.contains(RecipeIdResolver.canonicalId(preview.id))) {
+                recipes.putIfAbsent(preview.id, preview);
+            }
         }
         return new ArrayList<>(recipes.values());
     }
@@ -361,9 +360,12 @@ public final class DiscoverFragment extends Fragment {
     }
 
     private boolean usesCatalogDetail() {
-        // Personal references keep their ID, but still honour the catalog's known removal.
-        return previewRecipeById(detailRecipeId) == null
-                || (PREVIEW_DEMO_ID.equals(detailRecipeId) && (isDiscoverRoute(detailReturnScreen) || demoRemoved()));
+        if (previewRecipeById(detailRecipeId) == null) return true;
+        String catalogId = RecipeIdResolver.canonicalId(detailRecipeId);
+        if (homeCatalog != null && (homeCatalog.removedRecipeIds.contains(catalogId)
+                || homeCatalog.recipes.stream().anyMatch(recipe -> catalogId.equals(recipe.id)))) return true;
+        // The existing demo alias can enter catalog detail before the first snapshot is available.
+        return !detailRecipeId.equals(catalogId) && isDiscoverRoute(detailReturnScreen);
     }
 
     private Recipe detailPersonalRecipe() {
@@ -388,7 +390,7 @@ public final class DiscoverFragment extends Fragment {
             });
             recipeDetailViewModel.catalogReplacements().observe(getViewLifecycleOwner(), recipeDetailViewModel::catalogReplaced);
         }
-        String catalogId = PREVIEW_DEMO_ID.equals(detailRecipeId) ? CATALOG_DEMO_ID : detailRecipeId;
+        String catalogId = RecipeIdResolver.canonicalId(detailRecipeId);
         Recipe preview = previewRecipeById(detailRecipeId);
         if (catalogDetailView == null || !catalogId.equals(renderedCatalogId)) {
             releaseCatalogView();
