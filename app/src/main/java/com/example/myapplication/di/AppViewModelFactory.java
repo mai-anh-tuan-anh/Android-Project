@@ -38,11 +38,13 @@ public final class AppViewModelFactory implements ViewModelProvider.Factory {
     public <T extends ViewModel> T create(@NonNull Class<T> modelClass) {
         if (modelClass == PersonalDataViewModel.class) {
             return (T) new PersonalDataViewModel(appContainer.personalDataRepository,
-                    appContainer.recipeCatalogRepository, appContainer.ioExecutor);
+                    appContainer.recipeCatalogRepository, appContainer.ioExecutor,
+                    appContainer.catalogSync.replacements());
         }
         if (modelClass == MealPlanViewModel.class) {
             return (T) new MealPlanViewModel(appContainer.personalDataRepository,
-                    appContainer.recipeCatalogRepository, appContainer.ioExecutor);
+                    appContainer.recipeCatalogRepository, appContainer.ioExecutor,
+                    appContainer.catalogSync.replacements());
         }
         if (modelClass == ShoppingViewModel.class) {
             return (T) new ShoppingViewModel(appContainer.personalDataRepository,
