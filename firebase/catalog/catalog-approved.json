@@ -1,16 +1,191 @@
 {
-  "meta": { "schemaVersion": 1, "revision": 1 },
+  "meta": {
+    "schemaVersion": 1,
+    "revision": 2
+  },
   "categories": {
-    "cat-soup": { "name": "Canh & súp" },
-    "cat-vietnamese": { "name": "Món Việt" }
+    "cat-soup": {
+      "name": "Canh & súp"
+    },
+    "cat-vietnamese": {
+      "name": "Món Việt"
+    },
+    "cat-braised": {
+      "name": "Món kho"
+    },
+    "cat-stir-fry": {
+      "name": "Món xào"
+    },
+    "cat-rice": {
+      "name": "Món rang"
+    },
+    "cat-fried": {
+      "name": "Món chiên"
+    },
+    "cat-vietnamese-soup": {
+      "name": "Món canh"
+    },
+    "cat-vegetable-dishes": {
+      "name": "Món rau"
+    }
   },
   "diets": {},
   "ingredients": {
-    "ing-0001": { "name": "Cá", "status": "ACTIVE" },
-    "ing-0002": { "name": "Cà chua", "status": "ACTIVE" },
-    "ing-0003": { "name": "Me", "status": "ACTIVE" },
-    "ing-0004": { "name": "Rau thơm", "status": "ACTIVE" },
-    "ing-0005": { "name": "Nước", "status": "ACTIVE" }
+    "ing-0001": {
+      "name": "Cá",
+      "status": "ACTIVE"
+    },
+    "ing-0002": {
+      "name": "Cà chua",
+      "status": "ACTIVE"
+    },
+    "ing-0003": {
+      "name": "Me",
+      "status": "ACTIVE"
+    },
+    "ing-0004": {
+      "name": "Rau thơm",
+      "status": "ACTIVE"
+    },
+    "ing-0005": {
+      "name": "Nước",
+      "status": "ACTIVE"
+    },
+    "ing-0006": {
+      "name": "Cánh gà",
+      "status": "ACTIVE"
+    },
+    "ing-0007": {
+      "name": "Thịt ba chỉ heo",
+      "status": "ACTIVE",
+      "aliases": [
+        "thịt ba rọi",
+        "thịt ba chỉ",
+        "ba chỉ lợn"
+      ]
+    },
+    "ing-0008": {
+      "name": "Trứng gà",
+      "status": "ACTIVE",
+      "aliases": [
+        "hột gà"
+      ]
+    },
+    "ing-0009": {
+      "name": "Nước mắm",
+      "status": "ACTIVE"
+    },
+    "ing-0010": {
+      "name": "Tỏi",
+      "status": "ACTIVE"
+    },
+    "ing-0011": {
+      "name": "Đường trắng",
+      "status": "ACTIVE",
+      "aliases": [
+        "đường cát trắng"
+      ]
+    },
+    "ing-0012": {
+      "name": "Dầu ăn",
+      "status": "ACTIVE"
+    },
+    "ing-0013": {
+      "name": "Hành lá",
+      "status": "ACTIVE"
+    },
+    "ing-0014": {
+      "name": "Rau muống",
+      "status": "ACTIVE"
+    },
+    "ing-0015": {
+      "name": "Cá basa",
+      "status": "ACTIVE",
+      "aliases": [
+        "cá ba sa"
+      ]
+    },
+    "ing-0016": {
+      "name": "Tiêu đen xay",
+      "status": "ACTIVE",
+      "aliases": [
+        "hạt tiêu đen xay"
+      ]
+    },
+    "ing-0017": {
+      "name": "Cải bẹ xanh",
+      "status": "ACTIVE",
+      "aliases": [
+        "cải xanh",
+        "cải cay"
+      ]
+    },
+    "ing-0018": {
+      "name": "Thịt heo băm",
+      "status": "ACTIVE",
+      "aliases": [
+        "thịt lợn băm",
+        "thịt heo xay",
+        "thịt lợn xay"
+      ]
+    },
+    "ing-0019": {
+      "name": "Cơm trắng đã nấu",
+      "status": "ACTIVE",
+      "aliases": [
+        "cơm trắng chín"
+      ]
+    },
+    "ing-0020": {
+      "name": "Cà rốt",
+      "status": "ACTIVE"
+    },
+    "ing-0021": {
+      "name": "Đậu Hà Lan",
+      "status": "ACTIVE"
+    },
+    "ing-0022": {
+      "name": "Đậu hũ non",
+      "status": "ACTIVE",
+      "aliases": [
+        "đậu phụ non"
+      ]
+    },
+    "ing-0023": {
+      "name": "Nấm shimeji",
+      "status": "ACTIVE",
+      "aliases": [
+        "nấm hải sản shimeji"
+      ]
+    },
+    "ing-0024": {
+      "name": "Nước tương",
+      "status": "ACTIVE",
+      "aliases": [
+        "xì dầu"
+      ]
+    },
+    "ing-0025": {
+      "name": "Bột bắp",
+      "status": "ACTIVE",
+      "aliases": [
+        "bột ngô"
+      ]
+    },
+    "ing-0026": {
+      "name": "Bắp cải trắng",
+      "status": "ACTIVE",
+      "aliases": [
+        "bắp cải xanh"
+      ]
+    },
+    "ing-0027": {
+      "name": "Muối ăn",
+      "status": "ACTIVE",
+      "aliases": [
+        "muối"
+      ]
+    }
   },
   "recipes": {
     "recipe-0001": {
@@ -26,46 +201,994 @@
       "publishedAtMillis": 1795543502007,
       "updatedAtMillis": 1795543502007,
       "ingredientDataStatus": "COMPLETE",
-      "categoryIds": { "cat-soup": true, "cat-vietnamese": true },
+      "categoryIds": {
+        "cat-soup": true,
+        "cat-vietnamese": true
+      },
       "dietIds": {},
-      "tools": ["Nồi", "Dao", "Thớt"],
+      "tools": [
+        "Nồi",
+        "Dao",
+        "Thớt"
+      ],
       "tip": "Nêm lại vị chua trước khi tắt bếp.",
       "ingredientLines": {
-        "line-01": { "ingredientId": "ing-0001", "amountDecimal": "300", "unitId": "G", "sortOrder": 1 },
-        "line-02": { "ingredientId": "ing-0002", "amountDecimal": "2", "unitId": "QUA", "sortOrder": 2 },
-        "line-03": { "ingredientId": "ing-0003", "amountDecimal": "20", "unitId": "G", "sortOrder": 3 },
-        "line-04": { "ingredientId": "ing-0004", "qualitativeNote": "Vừa đủ", "sortOrder": 4 },
-        "line-05": { "ingredientId": "ing-0005", "qualitativeNote": "Vừa đủ", "sortOrder": 5 }
+        "line-01": {
+          "ingredientId": "ing-0001",
+          "amountDecimal": "300",
+          "unitId": "G",
+          "sortOrder": 1
+        },
+        "line-02": {
+          "ingredientId": "ing-0002",
+          "amountDecimal": "2",
+          "unitId": "QUA",
+          "sortOrder": 2
+        },
+        "line-03": {
+          "ingredientId": "ing-0003",
+          "amountDecimal": "20",
+          "unitId": "G",
+          "sortOrder": 3
+        },
+        "line-04": {
+          "ingredientId": "ing-0004",
+          "qualitativeNote": "Vừa đủ",
+          "sortOrder": 4
+        },
+        "line-05": {
+          "ingredientId": "ing-0005",
+          "qualitativeNote": "Vừa đủ",
+          "sortOrder": 5
+        }
       },
       "steps": {
         "step-01": {
           "title": "Chuẩn bị cá",
           "instruction": "Rửa, để ráo và cắt miếng.",
           "sortOrder": 1,
-          "recipeIngredientIds": { "line-01": true }
+          "recipeIngredientIds": {
+            "line-01": true
+          }
         },
         "step-02": {
           "title": "Sơ chế rau củ",
           "instruction": "Cắt cà chua thành múi cau. Rửa rau thơm, để ráo rồi thái nhỏ. Chuẩn bị me cho bước nấu nước dùng.",
           "sortOrder": 2,
           "durationSeconds": 300,
-          "recipeIngredientIds": { "line-02": true, "line-04": true }
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-04": true
+          }
         },
         "step-03": {
           "title": "Nấu nước dùng",
           "instruction": "Đun nước với me và cà chua. Thêm cá và nấu đến khi cá chín.",
           "sortOrder": 3,
           "imagePath": "recipes/recipe-0001/cover-v1.jpg",
-          "recipeIngredientIds": { "line-01": true, "line-02": true, "line-03": true, "line-05": true }
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-02": true,
+            "line-03": true,
+            "line-05": true
+          }
         },
         "step-04": {
           "title": "Nêm và trình bày",
           "instruction": "Nêm lại vị chua, thêm rau thơm và múc canh ra tô.",
           "sortOrder": 4,
           "imagePath": "recipes/recipe-0001/cover-v1.jpg",
-          "recipeIngredientIds": { "line-04": true }
+          "recipeIngredientIds": {
+            "line-04": true
+          }
         }
       }
+    },
+    "sample-ga-chien-nuoc-mam": {
+      "title": "Gà chiên nước mắm",
+      "description": "Cánh gà áp chảo giòn da, áo nước mắm tỏi ngọt mặn.",
+      "imagePath": "recipes/sample-ga-chien-nuoc-mam/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 10,
+      "cookMinutes": 18,
+      "durationMinutes": 28,
+      "difficulty": "MEDIUM",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-fried": true
+      },
+      "tools": [
+        "Chảo",
+        "Kẹp gắp"
+      ],
+      "tip": "Cho sốt vào cuối để tránh cháy đường.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0006",
+          "sortOrder": 1,
+          "amountDecimal": "450",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 2,
+          "amountDecimal": "25",
+          "unitId": "ML"
+        },
+        "line-03": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 3,
+          "amountDecimal": "12",
+          "unitId": "G"
+        },
+        "line-04": {
+          "ingredientId": "ing-0009",
+          "sortOrder": 4,
+          "amountDecimal": "25",
+          "unitId": "ML"
+        },
+        "line-05": {
+          "ingredientId": "ing-0011",
+          "sortOrder": 5,
+          "amountDecimal": "16",
+          "unitId": "G"
+        },
+        "line-06": {
+          "ingredientId": "ing-0005",
+          "sortOrder": 6,
+          "amountDecimal": "30",
+          "unitId": "ML"
+        },
+        "line-07": {
+          "ingredientId": "ing-0013",
+          "sortOrder": 7,
+          "amountDecimal": "8",
+          "unitId": "G"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Sơ chế và pha sốt",
+          "instruction": "Thấm khô cánh gà, chặt ở khớp. Băm tỏi, thái hành. Khuấy tan đường trong nước và nước mắm.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-03": true,
+            "line-04": true,
+            "line-05": true,
+            "line-06": true,
+            "line-07": true
+          }
+        },
+        "step-02": {
+          "title": "Chiên cánh gà",
+          "instruction": "Đun dầu rồi áp chảo gà lửa vừa, trở để chín đều. Đo ở phần thịt dày nhất, để đầu nhiệt kế tránh chạm xương. Gắp gà ra khi phần thịt đạt 74°C, rồi chắt bớt dầu, để lại một lớp mỏng.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-02": true
+          }
+        },
+        "step-03": {
+          "title": "Áo sốt",
+          "instruction": "Phi tỏi trong phần dầu còn lại, thêm sốt và đun sủi. Cho gà vào đảo đến khi sốt bám, tắt bếp và rắc hành.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-03": true,
+            "line-04": true,
+            "line-05": true,
+            "line-06": true,
+            "line-01": true,
+            "line-07": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-thit-kho-trung": {
+      "title": "Thịt kho trứng",
+      "description": "Ba chỉ kho lửa nhỏ với trứng gà, nước kho mặn ngọt.",
+      "imagePath": "recipes/preview-vn-thit-kho-trung/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 15,
+      "cookMinutes": 45,
+      "durationMinutes": 60,
+      "difficulty": "MEDIUM",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-braised": true
+      },
+      "tools": [
+        "Nồi kho",
+        "Nồi luộc"
+      ],
+      "tip": "Canh màu đường sát vì đường chuyển từ hổ phách sang cháy rất nhanh.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0007",
+          "sortOrder": 1,
+          "amountDecimal": "350",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0008",
+          "sortOrder": 2,
+          "amountDecimal": "2",
+          "unitId": "QUA"
+        },
+        "line-03": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 3,
+          "amountDecimal": "8",
+          "unitId": "G"
+        },
+        "line-04": {
+          "ingredientId": "ing-0009",
+          "sortOrder": 4,
+          "amountDecimal": "25",
+          "unitId": "ML"
+        },
+        "line-05": {
+          "ingredientId": "ing-0011",
+          "sortOrder": 5,
+          "amountDecimal": "18",
+          "unitId": "G"
+        },
+        "line-06": {
+          "ingredientId": "ing-0005",
+          "sortOrder": 6,
+          "amountDecimal": "350",
+          "unitId": "ML"
+        },
+        "line-07": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 7,
+          "amountDecimal": "8",
+          "unitId": "ML"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Chuẩn bị thịt và trứng",
+          "instruction": "Cắt thịt miếng khoảng 3 cm, trộn với tỏi băm và nước mắm. Luộc trứng ngập mặt bằng nước riêng. Khi nước sôi, bắt đầu hẹn giờ 9 phút và duy trì sôi nhẹ. Kiểm tra lòng trắng và lòng đỏ đã đông chắc trước khi dùng, rồi làm nguội và bóc vỏ. Giữ riêng phần nước đã định lượng trong danh sách nguyên liệu để kho thịt.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-03": true,
+            "line-04": true,
+            "line-02": true,
+            "line-06": true
+          },
+          "durationSeconds": 540
+        },
+        "step-02": {
+          "title": "Thắng màu và kho",
+          "instruction": "Cho đường và một ít nước lấy từ phần nước kho vào nồi khi còn nguội. Đun lửa vừa đến màu hổ phách rồi nhấc nồi khỏi bếp. Đứng lệch khỏi miệng nồi, dùng dụng cụ cán dài và rót từ từ phần nước kho ấm vào thành nồi vì nước đường nóng có thể bắn. Đặt nồi lại lên bếp, thêm dầu và thịt đã ướp. Khi nước kho sôi nhẹ trở lại, bắt đầu hẹn giờ 30 phút và giữ lửa liu riu. Kiểm tra thịt đã chín và bắt đầu mềm trước khi cho trứng vào.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-05": true,
+            "line-06": true,
+            "line-07": true,
+            "line-01": true,
+            "line-03": true,
+            "line-04": true
+          },
+          "durationSeconds": 1800
+        },
+        "step-03": {
+          "title": "Kho cùng trứng",
+          "instruction": "Cho trứng đã bóc vỏ vào nồi. Khi nước kho sôi nhẹ trở lại, bắt đầu hẹn giờ 10 phút. Trở trứng một lần trong lúc kho. Kiểm tra thịt đã mềm và chín kỹ, nếm nước kho rồi tắt bếp.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-01": true,
+            "line-06": true
+          },
+          "durationSeconds": 600
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-canh-ca-chua-trung": {
+      "title": "Canh cà chua trứng",
+      "description": "Canh cà chua chua nhẹ với vân trứng và hành lá.",
+      "imagePath": "recipes/preview-vn-canh-ca-chua-trung/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 8,
+      "cookMinutes": 12,
+      "durationMinutes": 20,
+      "difficulty": "EASY",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-soup": true,
+        "cat-vietnamese-soup": true
+      },
+      "tools": [
+        "Nồi",
+        "Đũa"
+      ],
+      "tip": "Rót trứng chậm và tránh khuấy mạnh để vân trứng rõ.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0002",
+          "sortOrder": 1,
+          "amountDecimal": "2",
+          "unitId": "QUA"
+        },
+        "line-02": {
+          "ingredientId": "ing-0008",
+          "sortOrder": 2,
+          "amountDecimal": "2",
+          "unitId": "QUA"
+        },
+        "line-03": {
+          "ingredientId": "ing-0005",
+          "sortOrder": 3,
+          "amountDecimal": "650",
+          "unitId": "ML"
+        },
+        "line-04": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 4,
+          "amountDecimal": "10",
+          "unitId": "ML"
+        },
+        "line-05": {
+          "ingredientId": "ing-0009",
+          "sortOrder": 5,
+          "amountDecimal": "10",
+          "unitId": "ML"
+        },
+        "line-06": {
+          "ingredientId": "ing-0013",
+          "sortOrder": 6,
+          "amountDecimal": "10",
+          "unitId": "G"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Sơ chế",
+          "instruction": "Bổ múi cà chua, cắt hành lá và đánh tan trứng trong bát.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-06": true,
+            "line-02": true
+          }
+        },
+        "step-02": {
+          "title": "Nấu nước canh",
+          "instruction": "Xào cà chua trong dầu khoảng 3 phút. Thêm nước và nước mắm. Khi nước canh sôi, hạ lửa và bắt đầu hẹn giờ 5 phút. Kiểm tra cà chua đã mềm trước khi cho trứng.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-04": true,
+            "line-03": true,
+            "line-05": true
+          },
+          "durationSeconds": 300
+        },
+        "step-03": {
+          "title": "Tạo vân trứng",
+          "instruction": "Đổ trứng thành dòng mảnh vào canh đang sôi nhẹ. Đợi trứng đông hoàn toàn, khuấy nhẹ một vòng rồi thêm hành.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-06": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-rau-muong-xao-toi": {
+      "title": "Rau muống xào tỏi",
+      "description": "Rau muống xào nhanh với tỏi, giữ thân rau giòn.",
+      "imagePath": "recipes/preview-vn-rau-muong-xao-toi/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 10,
+      "cookMinutes": 7,
+      "durationMinutes": 17,
+      "difficulty": "EASY",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-stir-fry": true,
+        "cat-vegetable-dishes": true
+      },
+      "tools": [
+        "Chảo rộng",
+        "Rổ"
+      ],
+      "tip": "Nếu chảo nhỏ, xào từng mẻ để rau không bị om nước.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0014",
+          "sortOrder": 1,
+          "amountDecimal": "350",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 2,
+          "amountDecimal": "15",
+          "unitId": "G"
+        },
+        "line-03": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 3,
+          "amountDecimal": "15",
+          "unitId": "ML"
+        },
+        "line-04": {
+          "ingredientId": "ing-0027",
+          "sortOrder": 4,
+          "amountDecimal": "2",
+          "unitId": "G"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Nhặt rau",
+          "instruction": "Bỏ gốc già, cắt rau vừa ăn, rửa và để thật ráo. Băm tỏi.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-02": true
+          }
+        },
+        "step-02": {
+          "title": "Xào lửa lớn",
+          "instruction": "Phi một nửa tỏi trong dầu. Thêm thân rau trước, tiếp đến lá và muối. Đảo nhanh đến khi rau vừa chín.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-03": true,
+            "line-01": true,
+            "line-04": true
+          }
+        },
+        "step-03": {
+          "title": "Hoàn thiện",
+          "instruction": "Cho phần tỏi còn lại, đảo khoảng 30 giây cho dậy mùi rồi trút rau ra đĩa.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-01": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-ca-kho-to": {
+      "title": "Cá kho tộ",
+      "description": "Cá basa cắt khoanh kho nước mắm, tỏi và tiêu đen.",
+      "imagePath": "recipes/preview-vn-ca-kho-to/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 12,
+      "cookMinutes": 25,
+      "durationMinutes": 37,
+      "difficulty": "MEDIUM",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-braised": true
+      },
+      "tools": [
+        "Nồi đáy dày",
+        "Kẹp gắp"
+      ],
+      "tip": "Dùng thìa rưới nước kho thay cho lật nhiều lần để cá ít vỡ.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0015",
+          "sortOrder": 1,
+          "amountDecimal": "360",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 2,
+          "amountDecimal": "10",
+          "unitId": "G"
+        },
+        "line-03": {
+          "ingredientId": "ing-0009",
+          "sortOrder": 3,
+          "amountDecimal": "24",
+          "unitId": "ML"
+        },
+        "line-04": {
+          "ingredientId": "ing-0011",
+          "sortOrder": 4,
+          "amountDecimal": "14",
+          "unitId": "G"
+        },
+        "line-05": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 5,
+          "amountDecimal": "10",
+          "unitId": "ML"
+        },
+        "line-06": {
+          "ingredientId": "ing-0005",
+          "sortOrder": 6,
+          "amountDecimal": "150",
+          "unitId": "ML"
+        },
+        "line-07": {
+          "ingredientId": "ing-0016",
+          "sortOrder": 7,
+          "amountDecimal": "1",
+          "unitId": "G"
+        },
+        "line-08": {
+          "ingredientId": "ing-0013",
+          "sortOrder": 8,
+          "amountDecimal": "8",
+          "unitId": "G"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Ướp cá",
+          "instruction": "Thấm khô cá, ướp với tỏi băm, nước mắm, tiêu và nửa đường trong lúc chuẩn bị nồi.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-02": true,
+            "line-03": true,
+            "line-07": true,
+            "line-04": true
+          }
+        },
+        "step-02": {
+          "title": "Kho cá",
+          "instruction": "Cho phần đường còn lại và một ít nước lấy từ phần nước kho vào nồi khi còn nguội. Đun lửa vừa đến màu hổ phách rồi nhấc nồi khỏi bếp. Đứng lệch khỏi miệng nồi và rót từ từ phần nước kho ấm vào thành nồi bằng dụng cụ cán dài vì nước đường nóng có thể bắn. Đặt nồi lại lên bếp, thêm dầu, cá và nước ướp. Khi nước kho sôi nhẹ trở lại, bắt đầu hẹn giờ 18 phút và kho liu riu. Kiểm tra phần thịt dày của cá đã đạt 63°C trước khi cô nước kho.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-04": true,
+            "line-06": true,
+            "line-05": true,
+            "line-01": true,
+            "line-02": true,
+            "line-03": true,
+            "line-07": true
+          },
+          "durationSeconds": 1080
+        },
+        "step-03": {
+          "title": "Cô nước kho",
+          "instruction": "Vén nắp, rưới nước kho lên mặt cá đến khi nước sệt và cá chín, phần dày đạt 63°C. Rắc hành lá.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-06": true,
+            "line-08": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-canh-cai-nau-thit-bam": {
+      "title": "Canh cải nấu thịt bằm",
+      "description": "Canh cải bẹ xanh với thịt heo băm, nước thanh và hơi cay nhẹ tự nhiên.",
+      "imagePath": "recipes/preview-vn-canh-cai-nau-thit-bam/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 10,
+      "cookMinutes": 12,
+      "durationMinutes": 22,
+      "difficulty": "EASY",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-soup": true,
+        "cat-vietnamese-soup": true
+      },
+      "tools": [
+        "Nồi",
+        "Vá"
+      ],
+      "tip": "Bát canh sẽ trong hơn nếu hớt bọt trước khi cho cải.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0017",
+          "sortOrder": 1,
+          "amountDecimal": "230",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0018",
+          "sortOrder": 2,
+          "amountDecimal": "120",
+          "unitId": "G"
+        },
+        "line-03": {
+          "ingredientId": "ing-0005",
+          "sortOrder": 3,
+          "amountDecimal": "650",
+          "unitId": "ML"
+        },
+        "line-04": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 4,
+          "amountDecimal": "6",
+          "unitId": "G"
+        },
+        "line-05": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 5,
+          "amountDecimal": "10",
+          "unitId": "ML"
+        },
+        "line-06": {
+          "ingredientId": "ing-0009",
+          "sortOrder": 6,
+          "amountDecimal": "12",
+          "unitId": "ML"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Chuẩn bị",
+          "instruction": "Rửa cải, cắt khúc và để riêng phần cuống. Băm tỏi, trộn thịt với nửa nước mắm.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-04": true,
+            "line-02": true,
+            "line-06": true
+          }
+        },
+        "step-02": {
+          "title": "Nấu nước thịt",
+          "instruction": "Phi tỏi với dầu, xào thịt tơi. Thêm nước và phần nước mắm còn lại. Đun sôi, hớt bọt và nấu đến khi thịt heo băm đạt 71°C.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-04": true,
+            "line-05": true,
+            "line-02": true,
+            "line-03": true,
+            "line-06": true
+          }
+        },
+        "step-03": {
+          "title": "Cho cải vào",
+          "instruction": "Cho cuống trước, rồi thêm lá; nấu khoảng 2 phút đến khi cải vừa mềm.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-01": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-com-chien-trung": {
+      "title": "Cơm chiên trứng",
+      "description": "Cơm rang tơi hạt với trứng, cà rốt, đậu Hà Lan và hành lá.",
+      "imagePath": "recipes/preview-vn-com-chien-trung/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 10,
+      "cookMinutes": 10,
+      "durationMinutes": 20,
+      "difficulty": "EASY",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-rice": true,
+        "cat-fried": true
+      },
+      "tools": [
+        "Chảo rộng",
+        "Xẻng đảo"
+      ],
+      "tip": "Nếu nấu cơm trước, chia vào hộp nông sạch để làm nguội nhanh, lý tưởng trong 1 giờ, rồi đậy kín và cất tủ lạnh. Dùng trong 24 giờ và chỉ hâm lại một lần.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0019",
+          "sortOrder": 1,
+          "amountDecimal": "400",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0008",
+          "sortOrder": 2,
+          "amountDecimal": "2",
+          "unitId": "QUA"
+        },
+        "line-03": {
+          "ingredientId": "ing-0020",
+          "sortOrder": 3,
+          "amountDecimal": "60",
+          "unitId": "G"
+        },
+        "line-04": {
+          "ingredientId": "ing-0021",
+          "sortOrder": 4,
+          "amountDecimal": "45",
+          "unitId": "G"
+        },
+        "line-05": {
+          "ingredientId": "ing-0013",
+          "sortOrder": 5,
+          "amountDecimal": "12",
+          "unitId": "G"
+        },
+        "line-06": {
+          "ingredientId": "ing-0024",
+          "sortOrder": 6,
+          "amountDecimal": "15",
+          "unitId": "ML"
+        },
+        "line-07": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 7,
+          "amountDecimal": "20",
+          "unitId": "ML"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Chuẩn bị",
+          "instruction": "Tách hạt cơm đã làm nguội an toàn, thái hạt lựu cà rốt, thái hành và đánh tan trứng.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-03": true,
+            "line-05": true,
+            "line-02": true
+          }
+        },
+        "step-02": {
+          "title": "Xào rau và trứng",
+          "instruction": "Dùng một nửa dầu xào cà rốt và đậu Hà Lan đến mềm vừa. Gạt sang bên, cho trứng vào đảo tới khi đông và tơi.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-07": true,
+            "line-03": true,
+            "line-04": true,
+            "line-02": true
+          }
+        },
+        "step-03": {
+          "title": "Chiên cơm",
+          "instruction": "Thêm dầu còn lại và cơm, đảo trên lửa vừa lớn. Nêm nước tương và đảo đều cho trứng chín hẳn. Nếu dùng cơm đã bảo quản lạnh, hâm tới 74°C ở nhiều vị trí trước khi rắc hành và dùng ngay.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-07": true,
+            "line-01": true,
+            "line-06": true,
+            "line-02": true,
+            "line-05": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-dau-hu-non-sot-nam": {
+      "title": "Đậu hũ non sốt nấm",
+      "description": "Đậu hũ non mềm ăn cùng nấm shimeji và sốt nước tương.",
+      "imagePath": "recipes/preview-vn-dau-hu-non-sot-nam/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 10,
+      "cookMinutes": 12,
+      "durationMinutes": 22,
+      "difficulty": "EASY",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-vegetable-dishes": true
+      },
+      "tools": [
+        "Chảo",
+        "Phới nhỏ"
+      ],
+      "tip": "Lắc nhẹ chảo thay vì đảo mạnh để giữ miếng đậu.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0022",
+          "sortOrder": 1,
+          "amountDecimal": "300",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0023",
+          "sortOrder": 2,
+          "amountDecimal": "150",
+          "unitId": "G"
+        },
+        "line-03": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 3,
+          "amountDecimal": "8",
+          "unitId": "G"
+        },
+        "line-04": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 4,
+          "amountDecimal": "12",
+          "unitId": "ML"
+        },
+        "line-05": {
+          "ingredientId": "ing-0024",
+          "sortOrder": 5,
+          "amountDecimal": "25",
+          "unitId": "ML"
+        },
+        "line-06": {
+          "ingredientId": "ing-0005",
+          "sortOrder": 6,
+          "amountDecimal": "130",
+          "unitId": "ML"
+        },
+        "line-07": {
+          "ingredientId": "ing-0025",
+          "sortOrder": 7,
+          "amountDecimal": "6",
+          "unitId": "G"
+        },
+        "line-08": {
+          "ingredientId": "ing-0013",
+          "sortOrder": 8,
+          "amountDecimal": "8",
+          "unitId": "G"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Sơ chế",
+          "instruction": "Cắt đậu miếng dày, bỏ gốc nấm và tách cụm. Băm tỏi, thái hành, hòa bột bắp với một phần nước lạnh.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-02": true,
+            "line-03": true,
+            "line-08": true,
+            "line-07": true,
+            "line-06": true
+          }
+        },
+        "step-02": {
+          "title": "Nấu sốt nấm",
+          "instruction": "Phi tỏi trong dầu rồi xào nấm. Thêm nước tương và phần nước chưa dùng để hòa bột. Khi sốt bắt đầu sôi nhẹ, bắt đầu hẹn giờ 3 phút. Kiểm tra nấm đã mềm và chín đều trước khi cho đậu.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-03": true,
+            "line-04": true,
+            "line-02": true,
+            "line-05": true,
+            "line-06": true
+          },
+          "durationSeconds": 180
+        },
+        "step-03": {
+          "title": "Làm nóng đậu",
+          "instruction": "Trượt đậu vào chảo, rưới sốt và nấu nhẹ vài phút cho đậu nóng. Khuấy lại nước bột, rót vào phần sốt, đun sôi nhẹ đến sánh rồi thêm hành.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-07": true,
+            "line-06": true,
+            "line-08": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
+    },
+    "preview-vn-bap-cai-xao-trung": {
+      "title": "Bắp cải xào trứng",
+      "description": "Bắp cải thái sợi xào trứng tơi, nêm nước mắm và tiêu nhẹ.",
+      "imagePath": "recipes/preview-vn-bap-cai-xao-trung/cover-v1.jpg",
+      "baseServings": 2,
+      "prepMinutes": 8,
+      "cookMinutes": 8,
+      "durationMinutes": 16,
+      "difficulty": "EASY",
+      "publicationStatus": "PUBLISHED",
+      "ingredientDataStatus": "COMPLETE",
+      "categoryIds": {
+        "cat-vietnamese": true,
+        "cat-stir-fry": true,
+        "cat-vegetable-dishes": true
+      },
+      "tools": [
+        "Chảo",
+        "Đũa"
+      ],
+      "tip": "Để rau ráo trước khi xào giúp món không bị loãng vị.",
+      "ingredientLines": {
+        "line-01": {
+          "ingredientId": "ing-0026",
+          "sortOrder": 1,
+          "amountDecimal": "300",
+          "unitId": "G"
+        },
+        "line-02": {
+          "ingredientId": "ing-0008",
+          "sortOrder": 2,
+          "amountDecimal": "2",
+          "unitId": "QUA"
+        },
+        "line-03": {
+          "ingredientId": "ing-0010",
+          "sortOrder": 3,
+          "amountDecimal": "8",
+          "unitId": "G"
+        },
+        "line-04": {
+          "ingredientId": "ing-0012",
+          "sortOrder": 4,
+          "amountDecimal": "15",
+          "unitId": "ML"
+        },
+        "line-05": {
+          "ingredientId": "ing-0009",
+          "sortOrder": 5,
+          "amountDecimal": "10",
+          "unitId": "ML"
+        },
+        "line-06": {
+          "ingredientId": "ing-0016",
+          "sortOrder": 6,
+          "amountDecimal": "0.5",
+          "unitId": "G"
+        }
+      },
+      "steps": {
+        "step-01": {
+          "title": "Sơ chế",
+          "instruction": "Bỏ lõi cứng, thái sợi bắp cải rồi rửa và để ráo. Băm tỏi, đánh trứng với tiêu.",
+          "sortOrder": 1,
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-03": true,
+            "line-02": true,
+            "line-06": true
+          }
+        },
+        "step-02": {
+          "title": "Xào bắp cải",
+          "instruction": "Phi tỏi với dầu rồi cho bắp cải vào đảo lửa vừa lớn. Nêm nước mắm khi rau bắt đầu mềm.",
+          "sortOrder": 2,
+          "recipeIngredientIds": {
+            "line-03": true,
+            "line-04": true,
+            "line-01": true,
+            "line-05": true
+          }
+        },
+        "step-03": {
+          "title": "Thêm trứng",
+          "instruction": "Gạt rau sang một bên, đổ trứng vào phần chảo trống. Khi trứng vừa đông, đảo tơi với rau và nấu tới khi trứng chín hoàn toàn.",
+          "sortOrder": 3,
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-01": true,
+            "line-06": true
+          }
+        }
+      },
+      "publishedAtMillis": 1796920639253,
+      "updatedAtMillis": 1796920639253
     }
   },
   "removed": {}

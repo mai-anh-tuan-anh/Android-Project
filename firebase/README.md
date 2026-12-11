@@ -18,21 +18,22 @@ Set-Location C:\Projects\Android-Project\firebase
 firebase database:get /catalog --project bep-nha-2ca75 --instance bep-nha-2ca75-default-rtdb
 ```
 
-Sau khi xác nhận nội dung, ảnh và rules, chạy từng lệnh và kiểm tra kết quả trước khi chuyển bước. Ảnh cần lên Hosting trước khi ghi catalog. Với lần công bố đầu tiên, ghi catalog đã duyệt trước khi mở quyền đọc qua rules.
+Sau khi xác nhận nội dung và quyền sử dụng ảnh, deploy Hosting trước khi ghi catalog. Kiểm tra HTTP 200 và SHA-256 của từng đường dẫn ảnh trong snapshot đã duyệt.
 
 ```powershell
 firebase deploy --only hosting --project bep-nha-2ca75
-curl.exe --fail --silent --show-error --head "https://bep-nha-2ca75.web.app/recipes/recipe-0001/cover-v1.jpg"
-firebase database:set /catalog ./catalog/catalog-approved.json --project bep-nha-2ca75 --instance bep-nha-2ca75-default-rtdb
-firebase deploy --only database --project bep-nha-2ca75
 ```
 
-Đây là hai lần deploy giới hạn theo dịch vụ và một lần ghi đúng `/catalog`. Dùng cơ chế đăng nhập quản trị của Firebase CLI. Giữ cấu hình ứng dụng, ảnh nhật ký cá nhân và thông tin xác thực ngoài `public/`.
+Lưu snapshot live và ETag trả về từ GET `/catalog.json` với header `X-Firebase-ETag: true`. Gửi đúng một PUT đã xác thực đến `/catalog.json` với header `If-Match` bằng ETag đã lưu. Khi ETag thay đổi hoặc nhận HTTP 412, dừng để đối chiếu lại live. Giữ Security Rules và các dịch vụ khác ngoài lượt triển khai catalog. Giữ cấu hình ứng dụng, ảnh nhật ký cá nhân và thông tin xác thực ngoài `public/`. [Conditional requests của Firebase](https://firebase.google.com/docs/database/rest/save-data#section-conditional-requests)
+
+## Revision 2 đã công bố
+
+Snapshot [catalog-approved.json](catalog/catalog-approved.json) có 10 công thức `COMPLETE` và 27 nguyên liệu. Chín công thức mới là nội dung tham khảo tự biên soạn cho đồ án, đã được chấp nhận để kiểm thử tích hợp và chưa được kiểm nghiệm bằng nấu thử thực tế. Nguồn ảnh, nguyên liệu và các bước nằm trong [bản review revision 2](catalog/catalog-revision-2-review.md).
 
 ## Smoke test sau khi xuất bản
 
 1. Kiểm tra HTTPS GET `/catalog.json` trả đúng revision và GET từng URL Hosting trong snapshot trả ảnh. Kiểm tra đọc root và đường dẫn bản nháp bị từ chối. Kiểm tra quyền ghi client bằng Rules Playground hoặc emulator để tránh ghi thử lên catalog thật.
 2. Trên Pixel 8 API 37, gọi `AppContainer.catalogRefreshService.refresh()` từ một lượt smoke test có chủ đích, chờ kết quả trên test worker rồi dùng `recipeCatalogRepository` đọc revision và tra `recipeId` trên I/O executor. So sánh khẩu phần gốc, lượng dạng chuỗi và thứ tự bước với JSON đã duyệt.
-3. Refresh lại với cùng revision để thấy `UNCHANGED`. Thử offline hoặc lỗi kết nối, rồi đọc lại SQLite và xác nhận snapshot hợp lệ vẫn có mặt. Việc mở app hiện tại chỉ kiểm tra UI cũ vì chưa có điểm kích hoạt refresh tự động.
+3. Refresh lại với cùng revision để thấy `UNCHANGED`. Thử offline hoặc lỗi kết nối, rồi mở lại SQLite và kiểm tra ảnh từ cache đĩa. Live smoke cần `-e liveCatalog true` và cùng `smokeRunId` ở hai lượt online và offline. Chạy phương thức tải online trước `keepsSnapshotWhenOffline`.
 
 Tài liệu Firebase chính thức gồm [Hosting classic](https://firebase.google.com/docs/hosting/quickstart), [Realtime Database REST](https://firebase.google.com/docs/database/rest/retrieve-data), [Security Rules](https://firebase.google.com/docs/database/security/get-started) và [Firebase CLI](https://firebase.google.com/docs/cli).

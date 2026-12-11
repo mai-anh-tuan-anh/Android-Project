@@ -25,19 +25,40 @@ public final class IngredientSuggestionMatcher {
                                       ToIntFunction<T> durationMinutes,
                                       Function<T, String> name,
                                       Function<T, String> recipeId) {
+        return suggestByKey(recipes, normalizeSet(availableIngredients),
+                recipe -> {
+                    List<String> names = ingredients.apply(recipe);
+                    Set<String> keys = names == null ? new LinkedHashSet<>()
+                            : normalizeSet(new LinkedHashSet<>(names));
+                    keys.remove("");
+                    return keys;
+                }, hasCompleteIngredients, difficulty, durationMinutes, name, recipeId);
+    }
+
+    public static <T> List<T> suggestByKey(List<T> recipes, Set<String> availableIngredients,
+                                          Function<T, Set<String>> ingredientKeys,
+                                          Predicate<T> hasCompleteIngredients,
+                                          Function<T, String> difficulty,
+                                          ToIntFunction<T> durationMinutes,
+                                          Function<T, String> name,
+                                          Function<T, String> recipeId) {
         if (recipes == null || availableIngredients == null || availableIngredients.isEmpty()) {
             return Collections.emptyList();
         }
-        Set<String> normalizedAvailable = normalizeSet(availableIngredients);
         List<T> matches = new ArrayList<>();
+        java.util.Map<T, Integer> missingCounts = new java.util.IdentityHashMap<>();
         for (T recipe : recipes) {
-            if (hasCompleteIngredients.test(recipe)
-                    && countAvailable(ingredients.apply(recipe), normalizedAvailable) > 0) {
+            if (!hasCompleteIngredients.test(recipe)) continue;
+            Set<String> keys = ingredientKeys.apply(recipe);
+            int missing = 0;
+            for (String key : keys) if (!availableIngredients.contains(key)) missing++;
+            if (missing < keys.size()) {
                 matches.add(recipe);
+                missingCounts.put(recipe, missing);
             }
         }
         matches.sort(Comparator
-                .comparingInt((T recipe) -> missing(ingredients.apply(recipe), normalizedAvailable).size())
+                .comparingInt((T recipe) -> missingCounts.get(recipe))
                 .thenComparingInt(recipe -> difficultyRank(difficulty.apply(recipe)))
                 .thenComparingInt(durationMinutes)
                 .thenComparing(recipe -> normalize(name.apply(recipe)))

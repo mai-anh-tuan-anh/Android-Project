@@ -15,6 +15,8 @@ import com.example.myapplication.data.local.database.RecipeCatalogDbHelper;
 import com.example.myapplication.data.repository.LocalPersonalDataRepository;
 import com.example.myapplication.data.repository.LocalRecipeCatalogRepository;
 import com.example.myapplication.di.AppContainer;
+import com.example.myapplication.domain.catalog.PreviewRecipeCatalog;
+import com.example.myapplication.domain.catalog.RecipeIdResolver;
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.presentation.main.MainActivity;
 import com.example.myapplication.testing.OfflineTestApplication;
@@ -56,6 +58,57 @@ public final class CatalogHomeUiTest {
     private static final String REMOVAL = "{\"meta\":{\"schemaVersion\":1,\"revision\":13},"
             + "\"removed\":{\"recipe-soup\":{\"removedAtMillis\":1780200000000}}}";
 
+    @Test public void publishedPreviewIdOpensFullRecipeFromPersonalHistory() throws Exception {
+        String id = "preview-vn-canh-ca-chua-trung";
+        Recipe preview = PreviewRecipeCatalog.designRecipes().stream()
+                .filter(recipe -> id.equals(recipe.id)).findFirst().get();
+        try (Fixture fixture = new Fixture(false)) {
+            fixture.local.applySnapshot(snapshot("catalog/snapshot-v1.json")
+                    .replace("recipe-soup", id).replace("Canh mẫu kiểm thử", preview.title));
+            fixture.personal.recordViewedRecipe(preview);
+            try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+                visible("Đang ngoại tuyến");
+                onView(withText("Kho của tôi")).perform(click());
+                onView(withText(preview.title)).perform(scrollTo(), click());
+                visible("3 người");
+                visible("Bắt đầu nấu");
+                assertEquals(id, fixture.personal.getHistory().stream()
+                        .filter(recipe -> recipe.title.equals(preview.title)).findFirst().get().id);
+            }
+        }
+    }
+
+    @Test public void savedLegacyHistoryOpensCanonicalDetailAndHonorsRemoval() throws Exception {
+        String legacyId = RecipeIdResolver.PREVIEW_SOUR_FISH_SOUP;
+        Recipe legacy = PreviewRecipeCatalog.designRecipes().stream()
+                .filter(recipe -> legacyId.equals(recipe.id)).findFirst().get();
+        try (Fixture fixture = new Fixture(false)) {
+            fixture.local.applySnapshot(snapshot("catalog/cooking-session-v1.json"));
+            fixture.personal.seedDesignPreviewIfNeeded(PreviewRecipeCatalog.designRecipes());
+            fixture.personal.removeFavorite(legacyId);
+            fixture.personal.recordViewedRecipe(legacy);
+            fixture.personal.saveNote(legacy, "Ghi chú công thức cũ");
+            try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+                visible("Đang ngoại tuyến");
+                onView(withText("Kho của tôi")).perform(click());
+                onView(withText(legacy.title)).perform(scrollTo(), click());
+                visible("300 g");
+                visible("Bắt đầu nấu");
+                pressBack();
+
+                CompletableFuture<?> refreshed = fixture.graph.catalogSync.refresh();
+                fixture.response.complete("{\"meta\":{\"schemaVersion\":1,\"revision\":2},"
+                        + "\"removed\":{\"recipe-0001\":{\"removedAtMillis\":1795600000000}}}");
+                refreshed.get(7, TimeUnit.SECONDS);
+                onView(withText(legacy.title)).perform(scrollTo(), click());
+                visible("Công thức đã được gỡ");
+                onView(withText("Bắt đầu nấu")).check(doesNotExist());
+                assertEquals(legacyId, fixture.personal.getHistory().get(0).id);
+                assertEquals("Ghi chú công thức cũ", fixture.personal.getNote(legacyId));
+            }
+        }
+    }
+
     @Test public void firstOfflineShowsRetryAndAnEmptySnapshotHasItsOwnState() throws Exception {
         try (Fixture fixture = new Fixture(false)) {
             fixture.app.injectForegroundSync(fixture.graph.catalogSync);
@@ -85,7 +138,7 @@ public final class CatalogHomeUiTest {
     @Test public void cachedCatalogSurvivesOfflineAndRefreshFailureThenShowsTheRemovalInOpenDetail() throws Exception {
         try (Fixture fixture = new Fixture(false)) {
             long now = System.currentTimeMillis();
-            fixture.local.applySnapshot(snapshot().replace("1780000000000", Long.toString(now))
+            fixture.local.applySnapshot(snapshot("catalog/snapshot-v1.json").replace("1780000000000", Long.toString(now))
                     .replace("1780100000000", Long.toString(now)));
             fixture.personal.saveNote(new Recipe("recipe-soup", "Canh mẫu kiểm thử", "", "30 phút", "Dễ"),
                     "Ghi chú giữ lại đúng món");
@@ -160,9 +213,9 @@ public final class CatalogHomeUiTest {
         }
     }
 
-    private static String snapshot() throws IOException {
+    private static String snapshot(String asset) throws IOException {
         try (InputStream input = InstrumentationRegistry.getInstrumentation().getContext().getAssets()
-                .open("catalog/snapshot-v1.json");
+                .open(asset);
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[4096];
             int count;

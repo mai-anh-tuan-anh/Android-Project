@@ -209,9 +209,15 @@ public class DiscoverSearchViewModelTest {
 
         PantryIngredient pantryItem = new PantryIngredient("pantry-1", null, " CA CHUA BI ", "2", "PCS",
                 "Rau củ", null, null, null, 1L);
-        assertEquals("ingredient-tomato", viewModel.resolvePantryIngredientId(pantryItem));
-        assertTrue(viewModel.togglePantryIngredient(pantryItem));
-        assertTrue(viewModel.getSelectedCookingIngredientIds().contains("ingredient-tomato"));
+        PantryIngredient unknownItem = new PantryIngredient("pantry-2", null, "Rau lạ", null, null,
+                "Khác", null, null, null, 2L);
+        PantryIngredient itemWithId = new PantryIngredient("pantry-3", "ingredient-tomato", "Cá basa",
+                "1", "PCS", "Rau củ", null, null, null, 3L);
+        viewModel.updateCookingPantry(Arrays.asList(pantryItem, unknownItem, itemWithId));
+        assertTrue(viewModel.isPantryIngredientSelectable(pantryItem));
+        viewModel.togglePantryIngredient(pantryItem);
+        assertTrue(viewModel.isPantryIngredientSelected(pantryItem));
+        assertEquals(1, viewModel.selectedCookingIngredientCount());
 
         RecipeIngredient tomatoLine = new RecipeIngredient("line-tomato", "recipe-tomato", "ingredient-tomato",
                 "1", "PCS", null, 0);
@@ -227,10 +233,23 @@ public class DiscoverSearchViewModelTest {
         assertEquals(1, viewModel.availableIngredientCount(catalogRecipe));
         assertTrue(viewModel.missingIngredients(catalogRecipe).isEmpty());
 
-        PantryIngredient unknownItem = new PantryIngredient("pantry-2", null, "Rau lạ", null, null,
-                "Khác", null, null, null, 2L);
+        viewModel.togglePantryIngredient(pantryItem);
+        assertFalse(viewModel.isPantryIngredientSelected(pantryItem));
+        assertEquals(Collections.singletonList("Cà chua"), viewModel.missingIngredients(catalogRecipe));
+
+        assertTrue(viewModel.isPantryIngredientSelectable(itemWithId));
+        viewModel.togglePantryIngredient(itemWithId);
+        assertTrue(viewModel.isPantryIngredientSelected(itemWithId));
+        assertEquals(Collections.singletonList(catalogRecipe), viewModel.suggestRecipes(
+                Collections.singletonList(catalogRecipe)));
+        assertTrue(viewModel.missingIngredients(catalogRecipe).isEmpty());
+        viewModel.togglePantryIngredient(itemWithId);
+
         assertFalse(viewModel.isPantryIngredientSelectable(unknownItem));
-        assertFalse(viewModel.togglePantryIngredient(unknownItem));
+        viewModel.togglePantryIngredient(unknownItem);
+        assertFalse(viewModel.isPantryIngredientSelected(unknownItem));
+        assertEquals(0, viewModel.selectedCookingIngredientCount());
+        assertTrue(viewModel.suggestRecipes(Collections.singletonList(catalogRecipe)).isEmpty());
     }
 
     @Test
