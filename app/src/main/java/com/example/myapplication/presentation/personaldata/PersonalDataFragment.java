@@ -31,6 +31,7 @@ import com.example.myapplication.core.ui.DebouncedSearchTextWatcher;
 import com.example.myapplication.BepNhaApplication;
 import com.example.myapplication.R;
 import com.example.myapplication.di.AppViewModelFactory;
+import com.example.myapplication.data.image.RecipeImageLoader;
 import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.model.RecipeIngredient;
 import com.example.myapplication.domain.model.CookingStep;
@@ -105,6 +106,7 @@ public final class PersonalDataFragment extends Fragment {
 
   private PersonalDataViewModel viewModel;
   private CookingJournalViewModel journalViewModel;
+  private RecipeImageLoader recipeImageLoader;
   private Host host;
   private String section = LIBRARY;
   private String searchQuery = "";
@@ -197,8 +199,9 @@ public final class PersonalDataFragment extends Fragment {
   @Override
   public View onCreateView(
       @NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle state) {
-    AppViewModelFactory factory =
-        new AppViewModelFactory((BepNhaApplication) requireActivity().getApplication());
+    BepNhaApplication application = (BepNhaApplication) requireActivity().getApplication();
+    AppViewModelFactory factory = new AppViewModelFactory(application);
+    recipeImageLoader = application.getAppContainer().recipeImageLoader;
     viewModel = new ViewModelProvider(requireActivity(), factory).get(PersonalDataViewModel.class);
     if (NOTE.equals(section)) viewModel.loadNote(noteRecipeId);
     journalViewModel =
@@ -1170,13 +1173,20 @@ public final class PersonalDataFragment extends Fragment {
   }
 
   private ImageView recipeImage(Recipe recipe) {
-    int id = recipe.imageName == null || recipe.imageName.isEmpty() ? 0
+    int fallbackId = recipe.imageName == null || recipe.imageName.isEmpty() ? 0
         : getResources().getIdentifier(recipe.imageName, "drawable", requireContext().getPackageName());
-    ImageView image = icon(id, TEXT);
-    image.setColorFilter(null);
+    Recipe catalogRecipe = recipe == null || viewModel == null ? null : viewModel.findCatalogRecipe(recipe.id);
+    String imagePath = catalogRecipe == null || catalogRecipe.details == null
+        ? null : catalogRecipe.details.imagePath;
+    ImageView image = new ImageView(requireContext());
     image.setScaleType(ImageView.ScaleType.CENTER_CROP);
     image.setBackground(roundRect(BORDER, BORDER, 12));
     image.setClipToOutline(true);
+    if (recipeImageLoader != null && imagePath != null && !imagePath.trim().isEmpty()) {
+      recipeImageLoader.bind(image, imagePath, fallbackId);
+    } else if (fallbackId != 0) {
+      image.setImageResource(fallbackId);
+    }
     return image;
   }
 

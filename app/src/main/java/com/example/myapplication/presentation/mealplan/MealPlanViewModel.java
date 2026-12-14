@@ -140,6 +140,11 @@ public final class MealPlanViewModel extends ViewModel {
         return new ArrayList<>(plannedRecipes);
     }
 
+    /** Returns the current catalog version of a saved summary when it is available. */
+    public Recipe resolveCatalogRecipe(Recipe summary) {
+        return summary == null ? null : availableRecipe(summary);
+    }
+
     public List<RecipeCollection> getRecipeCollections() { return new ArrayList<>(collections); }
 
     public List<Recipe> getPickerRecipes(List<Recipe> defaultRecipes) {

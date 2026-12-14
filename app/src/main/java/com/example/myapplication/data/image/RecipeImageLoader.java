@@ -98,9 +98,15 @@ public final class RecipeImageLoader {
     }
 
     public void bind(ImageView image, String imagePath) {
+        bind(image, imagePath, 0);
+    }
+
+    /** Keeps a local recipe thumbnail visible while the hosted cover loads or if loading fails. */
+    public void bind(ImageView image, String imagePath, int fallbackResource) {
         Object token = new Object();
         image.setTag(R.id.recipe_image_request, token);
-        image.setImageDrawable(null);
+        if (fallbackResource == 0) image.setImageDrawable(null);
+        else image.setImageResource(fallbackResource);
         if (imagePath == null || imagePath.trim().isEmpty()) return;
         if (image.isLaidOut() && image.isAttachedToWindow() && image.getWidth() > 0 && image.getHeight() > 0) {
             display(image, imagePath, token);
