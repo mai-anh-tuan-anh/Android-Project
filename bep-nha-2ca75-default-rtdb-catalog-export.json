@@ -1,0 +1,133 @@
+{
+  "categories": {
+    "cat-soup": {
+      "name": "Canh & súp"
+    },
+    "cat-vietnamese": {
+      "name": "Món Việt"
+    }
+  },
+  "ingredients": {
+    "ing-0001": {
+      "name": "Cá",
+      "status": "ACTIVE"
+    },
+    "ing-0002": {
+      "name": "Cà chua",
+      "status": "ACTIVE"
+    },
+    "ing-0003": {
+      "name": "Me",
+      "status": "ACTIVE"
+    },
+    "ing-0004": {
+      "name": "Rau thơm",
+      "status": "ACTIVE"
+    },
+    "ing-0005": {
+      "name": "Nước",
+      "status": "ACTIVE"
+    }
+  },
+  "meta": {
+    "revision": 1,
+    "schemaVersion": 1
+  },
+  "recipes": {
+    "recipe-0001": {
+      "baseServings": 2,
+      "categoryIds": {
+        "cat-soup": true,
+        "cat-vietnamese": true
+      },
+      "cookMinutes": 20,
+      "description": "Dữ liệu demo kỹ thuật lấy từ prototype. Vị chua dịu từ me, cá mềm và rau thơm cho bữa cơm nhà.",
+      "difficulty": "EASY",
+      "durationMinutes": 30,
+      "imagePath": "recipes/recipe-0001/cover-v1.jpg",
+      "ingredientDataStatus": "COMPLETE",
+      "ingredientLines": {
+        "line-01": {
+          "amountDecimal": "300",
+          "ingredientId": "ing-0001",
+          "sortOrder": 1,
+          "unitId": "G"
+        },
+        "line-02": {
+          "amountDecimal": "2",
+          "ingredientId": "ing-0002",
+          "sortOrder": 2,
+          "unitId": "QUA"
+        },
+        "line-03": {
+          "amountDecimal": "20",
+          "ingredientId": "ing-0003",
+          "sortOrder": 3,
+          "unitId": "G"
+        },
+        "line-04": {
+          "ingredientId": "ing-0004",
+          "qualitativeNote": "Vừa đủ",
+          "sortOrder": 4
+        },
+        "line-05": {
+          "ingredientId": "ing-0005",
+          "qualitativeNote": "Vừa đủ",
+          "sortOrder": 5
+        }
+      },
+      "prepMinutes": 10,
+      "publicationStatus": "PUBLISHED",
+      "publishedAtMillis": 1795543502007,
+      "steps": {
+        "step-01": {
+          "instruction": "Rửa, để ráo và cắt miếng.",
+          "recipeIngredientIds": {
+            "line-01": true
+          },
+          "sortOrder": 1,
+          "title": "Chuẩn bị cá"
+        },
+        "step-02": {
+          "durationSeconds": 300,
+          "instruction": "Cắt cà chua thành múi cau. Rửa rau thơm, để ráo rồi thái nhỏ. Chuẩn bị me cho bước nấu nước dùng.",
+          "recipeIngredientIds": {
+            "line-02": true,
+            "line-04": true
+          },
+          "sortOrder": 2,
+          "title": "Sơ chế rau củ"
+        },
+        "step-03": {
+          "imagePath": "recipes/recipe-0001/cover-v1.jpg",
+          "instruction": "Đun nước với me và cà chua. Thêm cá và nấu đến khi cá chín.",
+          "recipeIngredientIds": {
+            "line-01": true,
+            "line-02": true,
+            "line-03": true,
+            "line-05": true
+          },
+          "sortOrder": 3,
+          "title": "Nấu nước dùng"
+        },
+        "step-04": {
+          "imagePath": "recipes/recipe-0001/cover-v1.jpg",
+          "instruction": "Nêm lại vị chua, thêm rau thơm và múc canh ra tô.",
+          "recipeIngredientIds": {
+            "line-04": true
+          },
+          "sortOrder": 4,
+          "title": "Nêm và trình bày"
+        }
+      },
+      "tip": "Nêm lại vị chua trước khi tắt bếp.",
+      "title": "Canh chua cá",
+      "tools": [
+        "Nồi",
+        "Dao",
+        "Thớt"
+      ],
+      "updatedAtMillis": 1795543502007
+    }
+  }
+}
