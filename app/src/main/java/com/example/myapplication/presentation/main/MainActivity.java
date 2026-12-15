@@ -1,5 +1,6 @@
 package com.example.myapplication.presentation.main;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -22,6 +23,7 @@ import com.example.myapplication.domain.model.Recipe;
 import com.example.myapplication.domain.model.RecipeCollection;
 import com.example.myapplication.presentation.cooking.CookingSessionFragment;
 import com.example.myapplication.presentation.cooking.CookingSessionViewModel;
+import com.example.myapplication.presentation.cooking.CookingTimerNotifications;
 import com.example.myapplication.presentation.cookingjournal.CookingJournalFragment;
 import com.example.myapplication.presentation.discover.DiscoverFragment;
 import com.example.myapplication.presentation.discover.DiscoverSearchViewModel;
@@ -80,6 +82,7 @@ public class MainActivity extends AppCompatActivity
     private PantryViewModel pantryViewModel;
     private DiscoverSearchViewModel searchViewModel;
     private CookingSessionViewModel cookingSessionViewModel;
+    private String notificationSessionId;
     private FrameLayout mainContent;
     private FrameLayout fragmentContainer;
     private Screen cookingLogReturnScreen = Screen.NOTE;
@@ -242,6 +245,7 @@ public class MainActivity extends AppCompatActivity
                 new ViewModelProvider(this, viewModelFactory).get(CookingSessionViewModel.class);
         personalDataViewModel.seedDesignPreviewIfNeeded(PreviewRecipeCatalog.designRecipes());
         restoreAppState(savedInstanceState);
+        notificationSessionId = getIntent().getStringExtra(CookingTimerNotifications.OPEN_SESSION);
         if (screen == Screen.COOKING_SESSION && cookingSessionViewModel.state().getValue() == null)
             screen = Screen.MEAL_PLAN;
         cookingSessionViewModel.storageError().observe(this, message -> {
@@ -251,6 +255,7 @@ public class MainActivity extends AppCompatActivity
             CookingSession.Status terminal = cookingSessionViewModel.takeTerminalEvent();
             if (terminal == CookingSession.Status.COMPLETED) onCookingSessionCompleted();
             if (terminal == CookingSession.Status.CANCELED) onCookingSessionExit(false);
+            openNotificationSession(value);
         });
         searchViewModel.setSearchQuery(discoverSearchQuery);
         restoreMealPlanState(savedInstanceState);
@@ -259,6 +264,23 @@ public class MainActivity extends AppCompatActivity
             mealPlanViewModel.refresh();
         if (isShoppingScreen()) shoppingViewModel.refreshItems();
         render();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        notificationSessionId = intent.getStringExtra(CookingTimerNotifications.OPEN_SESSION);
+        openNotificationSession(cookingSessionViewModel.state().getValue());
+    }
+
+    private void openNotificationSession(CookingSessionViewModel.State value) {
+        if (notificationSessionId == null || value == null || value.session == null) return;
+        String requested = notificationSessionId;
+        notificationSessionId = null;
+        getIntent().removeExtra(CookingTimerNotifications.OPEN_SESSION);
+        if (!cookingSessionViewModel.hasUnfinished() || !requested.equals(value.session.snapshot.sessionId)) return;
+        if (screen == Screen.COOKING_SESSION) return;
+        onMealPlanResumeCooking();
     }
 
     private void restoreAppState(Bundle state) {

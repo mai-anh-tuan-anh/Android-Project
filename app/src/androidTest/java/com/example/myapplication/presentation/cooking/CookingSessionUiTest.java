@@ -1,9 +1,16 @@
 package com.example.myapplication.presentation.cooking;
 
+import android.app.AlarmManager;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.graphics.Rect;
 import android.graphics.Bitmap;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.text.TextUtils;
+import android.service.notification.StatusBarNotification;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModelProvider;
@@ -58,6 +65,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
 public final class CookingSessionUiTest {
@@ -240,6 +248,83 @@ public final class CookingSessionUiTest {
             tap("Đặt lại");
             visible("00:03");
         }
+    }
+
+    @Test public void backgroundAlarmPostsOnceAndOpensTheSameSession() throws Exception {
+        assumeTrue("Enable the notification smoke test explicitly", "1".equals(
+                InstrumentationRegistry.getArguments().getString("timerNotificationSmoke")));
+        try (Fixture fixture = new Fixture(5);
+             ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            NotificationManager manager = fixture.app.getSystemService(NotificationManager.class);
+            assertTrue(manager.areNotificationsEnabled());
+            assertTrue(androidx.core.app.AlarmManagerCompat.canScheduleExactAlarms(
+                    fixture.app.getSystemService(AlarmManager.class)));
+            manager.cancelAll();
+            openDetail();
+            tap("Bắt đầu nấu");
+            tap("Hoàn thành bước");
+            tap("Hẹn giờ 5 giây");
+            tap("Bắt đầu");
+            tap("Tạm dừng");
+            assertNoTimerAlarm(fixture);
+            tap("Tiếp tục");
+            tap("Đặt lại");
+            assertNoTimerAlarm(fixture);
+            tap("Bắt đầu");
+            CookingTimer running = currentTimer(activity, fixture);
+            CookingSession original = session(activity, fixture);
+            runShell("input keyevent KEYCODE_HOME");
+
+            await(() -> assertEquals(1, manager.getActiveNotifications().length));
+            StatusBarNotification notification = manager.getActiveNotifications()[0];
+            String title = "Đã hết giờ · " + original.snapshot.recipeTitle;
+            assertEquals(title, notification.getNotification().extras.getString(android.app.Notification.EXTRA_TITLE));
+            assertTrue(notification.getNotification().extras.getString(android.app.Notification.EXTRA_TEXT)
+                    .startsWith("Bước 2"));
+            new CookingTimerNotifications(fixture.app).post(original, running,
+                    CookingTimerNotifications.bootId(fixture.app));
+            assertEquals(notification.getPostTime(), manager.getActiveNotifications()[0].getPostTime());
+
+            android.app.UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+            android.accessibilityservice.AccessibilityServiceInfo service = automation.getServiceInfo();
+            service.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            automation.setServiceInfo(service);
+            int width = fixture.app.getResources().getDisplayMetrics().widthPixels;
+            runShell("input swipe " + width / 2 + " 5 " + width / 2 + " " + width + " 400");
+            captureTimer("notification");
+            Rect bounds = new Rect();
+            await(() -> {
+                for (android.view.accessibility.AccessibilityWindowInfo window : automation.getWindows()) {
+                    AccessibilityNodeInfo root = window.getRoot();
+                    if (root == null) continue;
+                    java.util.List<AccessibilityNodeInfo> labels = root.findAccessibilityNodeInfosByText(title);
+                    if (labels.isEmpty()) continue;
+                    labels.get(0).getBoundsInScreen(bounds);
+                    if (!bounds.isEmpty()) return;
+                }
+                assertFalse(bounds.isEmpty());
+            });
+            captureTimer("notification");
+            runShell("input tap " + bounds.centerX() + " " + bounds.centerY());
+            awaitWindowFocus(activity);
+            assertEquals(original.snapshot.sessionId, session(activity, fixture).snapshot.sessionId);
+            visible("00:00");
+            tap("Về bước nấu");
+            visible("Bước 2 / 4");
+            tap("Hẹn giờ 5 giây");
+            tap("Đặt lại");
+            tap("Bắt đầu");
+            tap("Hủy hẹn giờ");
+            assertNoTimerAlarm(fixture);
+            assertEquals(0, manager.getActiveNotifications().length);
+        }
+    }
+
+    private static void assertNoTimerAlarm(Fixture fixture) throws Exception {
+        fixture.graph.ioExecutor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+        assertNull(PendingIntent.getBroadcast(fixture.app, 0,
+                new Intent(fixture.app, CookingTimerAlarmReceiver.class),
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE));
     }
 
     @Test public void removalDuringCookingKeepsCurrentSnapshotThenCancelReturnsToRemovedDetail() throws Exception {

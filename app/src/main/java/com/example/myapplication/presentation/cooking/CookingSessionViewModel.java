@@ -37,6 +37,7 @@ public final class CookingSessionViewModel extends ViewModel {
     private final LongSupplier elapsedClock;
     private final Supplier<String> sessionIds;
     private final CookingSessionStore store;
+    private final CookingTimerNotifications notifications;
     private final MutableLiveData<State> state = new MutableLiveData<>();
     private final MutableLiveData<String> storageError = new MutableLiveData<>();
     private boolean ready;
@@ -58,6 +59,13 @@ public final class CookingSessionViewModel extends ViewModel {
     public CookingSessionViewModel(RecipeCatalogRepository catalog, Executor io, Executor main,
                                    LongSupplier clock, Supplier<String> sessionIds, LongSupplier elapsedClock,
                                    CookingSessionStore store, Supplier<String> bootIdentity) {
+        this(catalog, io, main, clock, sessionIds, elapsedClock, store, bootIdentity, null);
+    }
+
+    public CookingSessionViewModel(RecipeCatalogRepository catalog, Executor io, Executor main,
+                                   LongSupplier clock, Supplier<String> sessionIds, LongSupplier elapsedClock,
+                                   CookingSessionStore store, Supplier<String> bootIdentity,
+                                   CookingTimerNotifications notifications) {
         this.catalog = catalog;
         this.io = io;
         this.main = main;
@@ -65,6 +73,7 @@ public final class CookingSessionViewModel extends ViewModel {
         this.elapsedClock = elapsedClock;
         this.sessionIds = sessionIds;
         this.store = store;
+        this.notifications = notifications;
         ready = store == null;
         if (store != null) io.execute(() -> {
             try {
@@ -212,7 +221,9 @@ public final class CookingSessionViewModel extends ViewModel {
             CookingTimer refreshed = timer.refresh(now);
             if (refreshed != timer) {
                 entry.setValue(refreshed);
-                if (!state.getValue().offerResume) timerCompletions.add(refreshed);
+                if (!state.getValue().offerResume && (notifications == null || notifications.claim(timer, bootId))) {
+                    timerCompletions.add(refreshed);
+                }
                 changed = true;
             }
             running |= refreshed.status == CookingTimer.Status.RUNNING;
@@ -286,6 +297,13 @@ public final class CookingSessionViewModel extends ViewModel {
         io.execute(() -> {
             try {
                 if (!store.save(record)) throw new java.io.IOException("Stale cooking checkpoint");
+                if (notifications != null) {
+                    try {
+                        notifications.update(record);
+                    } catch (RuntimeException error) {
+                        android.util.Log.w("CookingTimer", "Cannot update timer alarm", error);
+                    }
+                }
                 main.execute(success);
             } catch (java.io.IOException | RuntimeException error) {
                 main.execute(() -> {

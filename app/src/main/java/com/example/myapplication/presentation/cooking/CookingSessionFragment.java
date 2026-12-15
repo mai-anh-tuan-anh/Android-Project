@@ -22,6 +22,8 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -69,6 +71,10 @@ public final class CookingSessionFragment extends Fragment {
     private AlertDialog cancelDialog;
     private boolean timerOpen;
     private CookingTimerView timerView;
+    private final androidx.activity.result.ActivityResultLauncher<String> notificationPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (root != null && timerOpen) showTimer(true);
+            });
 
     @Override public void onCreate(@Nullable Bundle state) {
         super.onCreate(state);
@@ -302,7 +308,15 @@ public final class CookingSessionFragment extends Fragment {
                     model.resetTimer();
                     showTimer(false);
                 });
-        scrollable(timerView);
+        LinearLayout content = column();
+        add(content, timerView, 0);
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && ContextCompat.checkSelfPermission(requireContext(), android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            add(content, outlinedButton("Bật thông báo hết giờ",
+                    () -> notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)), 8);
+        }
+        scrollable(content);
     }
 
     private void showTimer(boolean open) {
