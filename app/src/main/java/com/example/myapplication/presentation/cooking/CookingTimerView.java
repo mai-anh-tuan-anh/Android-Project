@@ -29,6 +29,7 @@ final class CookingTimerView extends LinearLayout {
     private static final int TEXT = 0xff25352d;
     private static final int MUTED = 0xff58665c;
     private final TextView time;
+    private final TextView durationLabel;
     private final TextView subtitle;
     private final TextView primary;
     private final TextView reset;
@@ -41,7 +42,9 @@ final class CookingTimerView extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
-        add(label(recipeTitle + " · Bước " + stepNumber, 16, MUTED, true), 24);
+        android.content.res.Configuration config = getResources().getConfiguration();
+        int topGap = config.screenHeightDp < 570 ? 16 : 58;
+        add(label(recipeTitle + " · Bước " + stepNumber, 16, MUTED, true), topGap);
         add(label(stepTitle, 23, TEXT, true), 8);
 
         FrameLayout dial = new FrameLayout(context);
@@ -54,19 +57,21 @@ final class CookingTimerView extends LinearLayout {
         time = new AppCompatTextView(context);
         time.setGravity(Gravity.CENTER);
         time.setTextColor(0xff193b2d);
-        time.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(time, 16, 36, 1,
+        time.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(time, 16, 48, 1,
                 android.util.TypedValue.COMPLEX_UNIT_SP);
         time.setMaxLines(1);
         dialContents.addView(time, new LayoutParams(-1, dp(60)));
-        subtitle = label("", 14, MUTED, false);
+        durationLabel = label("", 14, MUTED, false);
+        dialContents.addView(durationLabel);
+        subtitle = label("", 13, GREEN, true);
+        subtitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         dialContents.addView(subtitle);
         dial.addView(dialContents, new FrameLayout.LayoutParams(-1, -1));
-        android.content.res.Configuration config = getResources().getConfiguration();
-        int size = dp(Math.max(120, Math.min(232,
+        int size = dp(Math.max(120, Math.min(242,
                 Math.min(config.screenWidthDp - 48, config.screenHeightDp / 2))));
         LayoutParams dialParams = new LayoutParams(size, size);
-        dialParams.topMargin = dp(24);
+        dialParams.topMargin = dp(config.screenHeightDp < 570 ? 16 : 40);
         addView(dial, dialParams);
 
         primary = button("", true);
@@ -75,7 +80,7 @@ final class CookingTimerView extends LinearLayout {
         reset.setOnClickListener(view -> onReset.run());
         cancel = button("Hủy hẹn giờ", false);
         cancel.setOnClickListener(view -> onCancel.run());
-        add(primary, 24);
+        add(primary, config.screenHeightDp < 570 ? 16 : 48);
         add(reset, 8);
         add(cancel, 8);
     }
@@ -92,15 +97,15 @@ final class CookingTimerView extends LinearLayout {
         lastStatus = timer.status;
         reset.setVisibility(lastStatus == Status.READY ? GONE : VISIBLE);
         cancel.setVisibility(lastStatus == Status.FINISHED ? GONE : VISIBLE);
-        String duration = "Thời lượng " + duration(timer.durationSeconds);
+        durationLabel.setText("Thời lượng " + duration(timer.durationSeconds));
         switch (lastStatus) {
             case READY:
                 primary.setText("Bắt đầu");
-                subtitle.setText(duration);
+                subtitle.setText("Sẵn sàng");
                 break;
             case RUNNING:
                 primary.setText("Tạm dừng");
-                subtitle.setText(duration);
+                subtitle.setText("Đang đếm ngược");
                 break;
             case PAUSED:
                 primary.setText("Tiếp tục");
@@ -135,7 +140,7 @@ final class CookingTimerView extends LinearLayout {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(main ? GREEN : 0xffffffff);
         if (!main) shape.setStroke(dp(1), BORDER);
-        shape.setCornerRadius(dp(12));
+        shape.setCornerRadius(dp(16));
         button.setBackground(shape);
         return button;
     }
@@ -161,10 +166,13 @@ final class CookingTimerView extends LinearLayout {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(PALE);
             canvas.drawCircle(center, center, center, paint);
-            float inset = dp(12);
+            float inset = dp(13);
             arc.set(inset, inset, getWidth() - inset, getHeight() - inset);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(dp(5));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(BORDER);
+            canvas.drawOval(arc, paint);
             paint.setColor(GREEN);
             canvas.drawArc(arc, -90, 360 * fraction, false, paint);
         }
