@@ -67,6 +67,32 @@ public final class CookingSession {
                 && (servings == details.baseServings || details.hasIngredientsForServingAdjustment());
     }
 
+    public static CookingSession restore(String sessionId, String recipeId, String title, String imagePath,
+                                         int servings, long startedAt, List<IngredientLine> ingredients,
+                                         List<CookingStep> sources, int index, int completed, Status status) {
+        if (sessionId.isEmpty() || recipeId.isEmpty() || title.isEmpty() || startedAt < 0
+                || !ServingCalculator.isValidServings(servings) || index < 0 || index >= sources.size()
+                || completed < index || completed >= sources.size()
+                || (status != Status.ACTIVE && status != Status.PAUSED)) {
+            throw new IllegalArgumentException("Invalid unfinished cooking session");
+        }
+        Map<String, IngredientLine> byId = new HashMap<>();
+        for (IngredientLine line : ingredients) {
+            if (byId.put(line.source.recipeIngredientId, line) != null)
+                throw new IllegalArgumentException("Duplicate ingredient line");
+        }
+        List<Step> steps = new ArrayList<>();
+        java.util.Set<String> stepIds = new java.util.HashSet<>();
+        for (CookingStep step : sources) {
+            if (!stepIds.add(step.stepId)) throw new IllegalArgumentException("Duplicate cooking step");
+            List<IngredientLine> linked = new ArrayList<>();
+            for (String id : step.recipeIngredientIds) if (byId.containsKey(id)) linked.add(byId.get(id));
+            steps.add(new Step(step, linked));
+        }
+        return new CookingSession(new Snapshot(sessionId, recipeId, title, imagePath, servings, startedAt,
+                ingredients, steps), index, completed, status, null);
+    }
+
     private static ExactAmount originalAmount(RecipeIngredient line) {
         return line.amountDecimal == null || line.unitId == null ? null
                 : ExactAmount.of(line.ingredientId, line.unitId, new BigDecimal(line.amountDecimal));
@@ -132,10 +158,16 @@ public final class CookingSession {
 
         private Snapshot(String sessionId, Recipe recipe, int servings, long startedAtMillis,
                          List<IngredientLine> ingredients, List<Step> steps) {
+            this(sessionId, recipe.id, recipe.title, recipe.details.imagePath, servings, startedAtMillis,
+                    ingredients, steps);
+        }
+
+        private Snapshot(String sessionId, String recipeId, String title, String imagePath, int servings,
+                         long startedAtMillis, List<IngredientLine> ingredients, List<Step> steps) {
             this.sessionId = Objects.requireNonNull(sessionId);
-            this.recipeId = recipe.id;
-            this.recipeTitle = recipe.title;
-            this.recipeImagePath = recipe.details.imagePath;
+            this.recipeId = recipeId;
+            this.recipeTitle = title;
+            this.recipeImagePath = imagePath;
             this.servings = servings;
             this.startedAtMillis = startedAtMillis;
             this.ingredients = Collections.unmodifiableList(new ArrayList<>(ingredients));
@@ -159,7 +191,7 @@ public final class CookingSession {
         public final String name;
         public final ExactAmount amount;
 
-        private IngredientLine(RecipeIngredient source, String name, ExactAmount amount) {
+        public IngredientLine(RecipeIngredient source, String name, ExactAmount amount) {
             this.source = source;
             this.name = name;
             this.amount = amount;

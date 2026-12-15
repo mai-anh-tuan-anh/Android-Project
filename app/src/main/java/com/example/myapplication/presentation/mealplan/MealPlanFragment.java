@@ -32,6 +32,7 @@ import com.example.myapplication.BepNhaApplication;
 import com.example.myapplication.R;
 import com.example.myapplication.data.image.RecipeImageLoader;
 import com.example.myapplication.di.AppViewModelFactory;
+import com.example.myapplication.presentation.cooking.CookingSessionViewModel;
 import com.example.myapplication.domain.catalog.PreviewRecipeCatalog;
 import com.example.myapplication.domain.model.PlannedRecipe;
 import com.example.myapplication.domain.model.Recipe;
@@ -69,9 +70,11 @@ public final class MealPlanFragment extends Fragment {
     void onMealPlanSelectionSaved();
 
     void onMealPlanStartCooking(String recipeId, int servings);
+    void onMealPlanResumeCooking();
   }
 
   private MealPlanViewModel viewModel;
+  private CookingSessionViewModel cookingModel;
   private RecipeImageLoader recipeImageLoader;
   private Host host;
   private LinearLayout root;
@@ -160,6 +163,8 @@ public final class MealPlanFragment extends Fragment {
     AppViewModelFactory factory = new AppViewModelFactory(application);
     recipeImageLoader = application.getAppContainer().recipeImageLoader;
     viewModel = new ViewModelProvider(requireActivity(), factory).get(MealPlanViewModel.class);
+    cookingModel = new ViewModelProvider(requireActivity(), factory)
+        .get(CookingSessionViewModel.class);
     if (!pickerQueryInitialized) {
       pickerQueryDraft = viewModel.getSearchQuery();
       pickerQueryInitialized = true;
@@ -183,6 +188,7 @@ public final class MealPlanFragment extends Fragment {
             stateValue -> {
               if (stateValue != null && !stateValue.loading) render();
             });
+    cookingModel.state().observe(getViewLifecycleOwner(), value -> { if (!pickerMode) render(); });
     render();
     return root;
   }
@@ -300,11 +306,18 @@ public final class MealPlanFragment extends Fragment {
       sp.topMargin = dp(10);
       page.addView(shop, sp);
       shop.setOnClickListener(v -> host.onMealPlanOpenShopping());
-      TextView cook = button("Bắt đầu nấu", true);
+    }
+    boolean hasSession = cookingModel.hasUnfinished();
+    if (hasSession || !planned.isEmpty()) {
+      TextView cook = button(hasSession ? "Tiếp tục nấu" : "Bắt đầu nấu", true);
       LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, dp(49));
       cp.topMargin = dp(10);
       page.addView(cook, cp);
       cook.setOnClickListener(v -> {
+        if (cookingModel.hasUnfinished()) {
+          host.onMealPlanResumeCooking();
+          return;
+        }
         PlannedRecipe first = viewModel.getMealPlanRecipes().get(0);
         host.onMealPlanStartCooking(first.recipe.id, first.servings);
       });
