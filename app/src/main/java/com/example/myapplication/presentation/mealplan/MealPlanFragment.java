@@ -30,6 +30,7 @@ import androidx.lifecycle.ViewModelProvider;
 import com.example.myapplication.core.ui.BottomNavigationBar;
 import com.example.myapplication.BepNhaApplication;
 import com.example.myapplication.R;
+import com.example.myapplication.data.image.RecipeImageLoader;
 import com.example.myapplication.di.AppViewModelFactory;
 import com.example.myapplication.presentation.cooking.CookingSessionViewModel;
 import com.example.myapplication.domain.catalog.PreviewRecipeCatalog;
@@ -74,6 +75,7 @@ public final class MealPlanFragment extends Fragment {
 
   private MealPlanViewModel viewModel;
   private CookingSessionViewModel cookingModel;
+  private RecipeImageLoader recipeImageLoader;
   private Host host;
   private LinearLayout root;
   private View bottomNavigation;
@@ -157,8 +159,9 @@ public final class MealPlanFragment extends Fragment {
   @Override
   public View onCreateView(
       @NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle state) {
-    AppViewModelFactory factory =
-        new AppViewModelFactory((BepNhaApplication) requireActivity().getApplication());
+    BepNhaApplication application = (BepNhaApplication) requireActivity().getApplication();
+    AppViewModelFactory factory = new AppViewModelFactory(application);
+    recipeImageLoader = application.getAppContainer().recipeImageLoader;
     viewModel = new ViewModelProvider(requireActivity(), factory).get(MealPlanViewModel.class);
     cookingModel = new ViewModelProvider(requireActivity(), factory)
         .get(CookingSessionViewModel.class);
@@ -778,26 +781,25 @@ public final class MealPlanFragment extends Fragment {
   }
 
   private ImageView recipeImage(Recipe recipe) {
-    int image = R.drawable.recipe_canh_chua;
-    switch (recipe.id) {
-      case "sample-ga-chien-nuoc-mam":
-        image = R.drawable.recipe_ga_chien;
-        break;
-      case "sample-mi-y-sot-bo-bam":
-        image = R.drawable.recipe_mi_y;
-        break;
-      case "sample-com-rang-dua-bo":
-        image = R.drawable.recipe_com_rang;
-        break;
-      case "sample-salad-rau-cu":
-        image = R.drawable.recipe_salad;
-        break;
+    Recipe catalogRecipe = viewModel == null ? null : viewModel.resolveCatalogRecipe(recipe);
+    Recipe imageRecipe = catalogRecipe == null ? recipe : catalogRecipe;
+    int fallback = imageRecipe == null || imageRecipe.imageName == null ? 0
+        : getResources().getIdentifier(imageRecipe.imageName, "drawable", requireContext().getPackageName());
+    if (fallback == 0 && recipe != null && recipe.imageName != null) {
+      fallback = getResources().getIdentifier(recipe.imageName, "drawable", requireContext().getPackageName());
     }
-    ImageView view = icon(image, TEXT);
+    ImageView view = new ImageView(requireContext());
     view.clearColorFilter();
     view.setScaleType(ImageView.ScaleType.CENTER_CROP);
     view.setBackground(roundRect(BORDER, BORDER, 12));
     view.setClipToOutline(true);
+    String imagePath = imageRecipe == null || imageRecipe.details == null
+        ? null : imageRecipe.details.imagePath;
+    if (recipeImageLoader != null && imagePath != null && !imagePath.trim().isEmpty()) {
+      recipeImageLoader.bind(view, imagePath, fallback);
+    } else if (fallback != 0) {
+      view.setImageResource(fallback);
+    }
     return view;
   }
 

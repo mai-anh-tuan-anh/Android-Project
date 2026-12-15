@@ -5,6 +5,7 @@ package com.example.myapplication.presentation.mealplan;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.Observer;
 import com.example.myapplication.domain.model.*;
 import com.example.myapplication.domain.repository.PersonalDataRepository;
 import com.example.myapplication.domain.repository.RecipeCatalogRepository;
@@ -30,6 +31,10 @@ public final class MealPlanViewModel extends ViewModel {
     private final PersonalDataRepository repository;
     private final RecipeCatalogRepository catalogRepository;
     private final Executor ioExecutor;
+    private final LiveData<Long> catalogReplacements;
+    private final Observer<Long> catalogReplacementObserver = generation -> {
+        if (generation != null) refreshCatalogSnapshot();
+    };
     private final MutableLiveData<PlanState> planState = new MutableLiveData<>(
             new PlanState(Collections.emptyList(), true, null));
     private List<PlannedRecipe> plannedRecipes = new ArrayList<>();
@@ -47,13 +52,24 @@ public final class MealPlanViewModel extends ViewModel {
 
     public MealPlanViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
                              Executor ioExecutor) {
+        this(repository, catalogRepository, ioExecutor, null);
+    }
+
+    public MealPlanViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
+                             Executor ioExecutor, LiveData<Long> catalogReplacements) {
         this.repository = repository;
         this.catalogRepository = catalogRepository;
         this.ioExecutor = ioExecutor;
+        this.catalogReplacements = catalogReplacements;
+        if (catalogReplacements != null) catalogReplacements.observeForever(catalogReplacementObserver);
     }
 
     public MealPlanViewModel(PersonalDataRepository repository, Executor ioExecutor) {
         this(repository, null, ioExecutor);
+    }
+
+    @Override protected void onCleared() {
+        if (catalogReplacements != null) catalogReplacements.removeObserver(catalogReplacementObserver);
     }
 
     public LiveData<PlanState> planState() { return planState; }
@@ -106,8 +122,27 @@ public final class MealPlanViewModel extends ViewModel {
         });
     }
 
+    /** Refreshes the recipe source after a catalog replacement without rebasing the picker draft. */
+    private void refreshCatalogSnapshot() {
+        if (catalogRepository == null) return;
+        ioExecutor.execute(() -> {
+            try {
+                List<Recipe> loadedCatalog = catalogRepository.readCatalog().recipes;
+                catalogRecipes = new ArrayList<>(loadedCatalog);
+                planState.postValue(new PlanState(plannedRecipes, false, null));
+            } catch (RuntimeException ignored) {
+                // Keep the last usable catalog and the user's current picker selection.
+            }
+        });
+    }
+
     public List<PlannedRecipe> getMealPlanRecipes() {
         return new ArrayList<>(plannedRecipes);
+    }
+
+    /** Returns the current catalog version of a saved summary when it is available. */
+    public Recipe resolveCatalogRecipe(Recipe summary) {
+        return summary == null ? null : availableRecipe(summary);
     }
 
     public List<RecipeCollection> getRecipeCollections() { return new ArrayList<>(collections); }

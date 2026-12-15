@@ -129,7 +129,7 @@ public final class ShoppingViewModel extends ViewModel {
                 if (ingredient == null || ingredient.status != Ingredient.Status.ACTIVE) {
                     throw new IllegalStateException("Thiếu nguyên liệu trong danh mục chuẩn của " + recipe.title);
                 }
-                if (line.amount == null && isHouseholdCookingWater(ingredient)) continue;
+                if (isHouseholdCookingWater(ingredient)) continue;
                 if (line.amount == null) {
                     String note = source.qualitativeNote == null ? "" : source.qualitativeNote.trim();
                     String key = source.ingredientId + "|QUAL|" + note.toLowerCase(Locale.ROOT);

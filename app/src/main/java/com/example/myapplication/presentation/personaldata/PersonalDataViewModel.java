@@ -2,6 +2,7 @@ package com.example.myapplication.presentation.personaldata;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModel;
 
 import com.example.myapplication.domain.model.Recipe;
@@ -27,6 +28,10 @@ public final class PersonalDataViewModel extends ViewModel {
     private final PersonalDataRepository repository;
     private final RecipeCatalogRepository catalogRepository;
     private final Executor ioExecutor;
+    private final LiveData<Long> catalogReplacements;
+    private final Observer<Long> catalogReplacementObserver = generation -> {
+        if (generation != null) refreshCatalog();
+    };
     private final MutableLiveData<PersonalDataState> personalDataState = new MutableLiveData<>(
             new PersonalDataState(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
                     Collections.emptyMap(), Collections.emptyMap(), false, null));
@@ -47,13 +52,24 @@ public final class PersonalDataViewModel extends ViewModel {
 
     public PersonalDataViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
                                  Executor ioExecutor) {
+        this(repository, catalogRepository, ioExecutor, null);
+    }
+
+    public PersonalDataViewModel(PersonalDataRepository repository, RecipeCatalogRepository catalogRepository,
+                                 Executor ioExecutor, LiveData<Long> catalogReplacements) {
         this.repository = repository;
         this.catalogRepository = catalogRepository;
         this.ioExecutor = ioExecutor;
+        this.catalogReplacements = catalogReplacements;
+        if (catalogReplacements != null) catalogReplacements.observeForever(catalogReplacementObserver);
     }
 
     public PersonalDataViewModel(PersonalDataRepository repository, Executor ioExecutor) {
         this(repository, null, ioExecutor);
+    }
+
+    @Override protected void onCleared() {
+        if (catalogReplacements != null) catalogReplacements.removeObserver(catalogReplacementObserver);
     }
 
     public LiveData<PersonalDataState> personalDataState() { return personalDataState; }
