@@ -312,6 +312,25 @@ public final class CookingSessionViewModelTest {
         assertEquals(300_000L, model.remainingMillis(model.currentTimer()));
     }
 
+    @Test public void resetDiscardsExpiryFromTheRunBeingReset() {
+        startSample();
+        model.next();
+        model.startOrResumeTimer();
+        elapsed += 300_000;
+        model.resetTimer();
+        assertEquals(CookingTimer.Status.READY, model.currentTimer().status);
+        assertEquals(300_000L, model.remainingMillis(model.currentTimer()));
+        assertFalse(model.refreshTimers());
+        assertNull(model.takeTimerCompletion());
+
+        model.startOrResumeTimer();
+        elapsed += 300_000;
+        model.refreshTimers();
+        model.resetTimer();
+        assertNull(model.takeTimerCompletion());
+        assertEquals(CookingTimer.Status.READY, model.currentTimer().status);
+    }
+
     @Test public void lateForegroundTickFinishesOnceWithoutChangingStepOrGoingNegative() {
         startSample();
         model.next();

@@ -129,6 +129,7 @@ public final class CookingTimerNotifications {
             CookingSession.Step step = session.snapshot.steps.get(index);
             if (!step.source.stepId.equals(timer.stepId)) continue;
             Intent open = new Intent(context, MainActivity.class).putExtra(OPEN_SESSION, timer.sessionId)
+                    .setData(android.net.Uri.fromParts("bepnha-cooking", timer.sessionId, null))
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent action = PendingIntent.getActivity(context, 0, open,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -30,21 +30,25 @@ public final class CookingTimerAlarmReceiver extends BroadcastReceiver {
                 if (!boot.equals(CookingTimerNotifications.bootId(context))) return;
                 // Decode just before expiry so a persisted RUNNING timer retains its deadline.
                 Checkpoint record = container.cookingSessionStore.read(boot, deadline - 1);
-                if (record == null || record.session == null
-                        || record.session.status != CookingSession.Status.ACTIVE
-                        || !sessionId.equals(record.session.snapshot.sessionId)) return;
-                for (CookingTimer timer : record.timers) {
-                    if (timer.status == CookingTimer.Status.RUNNING && stepId.equals(timer.stepId)
-                            && deadline == timer.deadlineElapsedMillis) {
-                        new CookingTimerNotifications(context).post(record.session, timer, boot);
-                        return;
-                    }
-                }
+                CookingTimer timer = matchingTimer(record, boot, sessionId, stepId, deadline);
+                if (timer != null) new CookingTimerNotifications(context).post(record.session, timer, boot);
             } catch (IOException | RuntimeException failure) {
                 Log.w("CookingTimer", "Cannot deliver timer alarm", failure);
             } finally {
                 result.finish();
             }
         });
+    }
+
+    static CookingTimer matchingTimer(Checkpoint record, String boot, String sessionId, String stepId,
+                                      long deadline) {
+        if (record == null || record.session == null || !boot.equals(record.bootId)
+                || record.session.status != CookingSession.Status.ACTIVE
+                || !sessionId.equals(record.session.snapshot.sessionId)) return null;
+        for (CookingTimer timer : record.timers) {
+            if (timer.status == CookingTimer.Status.RUNNING && stepId.equals(timer.stepId)
+                    && deadline == timer.deadlineElapsedMillis) return timer;
+        }
+        return null;
     }
 }

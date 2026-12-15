@@ -217,10 +217,13 @@ public final class CookingSessionUiTest {
             long afterBackground = remaining(activity, fixture);
             assertTrue(beforeBackground - afterBackground >= 1250);
             assertTrue(Math.abs(afterBackground - (deadline - SystemClock.elapsedRealtime())) < 500);
-            onView(withText("Đặt lại")).perform(scrollTo(), click());
+            // Focus can return before a touch reaches the relaunched window. Use the
+            // visible button's accessibility action for the lifecycle checkpoint.
+            onView(withText("Đặt lại")).perform(scrollTo(), clickByAccessibility());
             assertEquals(CookingTimer.Status.READY, currentTimer(activity, fixture).status);
             visible("05:00");
             visible("Bắt đầu");
+            assertNoTimerAlarm(fixture);
             tap("Hủy hẹn giờ");
             visible("Bước 2 / 4");
         }
@@ -248,6 +251,54 @@ public final class CookingSessionUiTest {
             tap("Đặt lại");
             visible("00:03");
         }
+    }
+
+    @Test public void obsoleteAlarmIsRejectedAfterRestartCompletionAndCancellation() throws Exception {
+        try (Fixture fixture = new Fixture();
+             ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            openDetail();
+            tap("Bắt đầu nấu");
+            tap("Hoàn thành bước");
+            tap("Hẹn giờ 5 phút");
+            tap("Bắt đầu");
+            CookingTimer old = currentTimer(activity, fixture);
+            tap("Đặt lại");
+            assertNoTimerAlarm(fixture);
+            tap("Bắt đầu");
+            CookingTimer running = currentTimer(activity, fixture);
+            assertNotEquals(old.deadlineElapsedMillis, running.deadlineElapsedMillis);
+            assertNull(checkpointTimer(fixture, old));
+            assertNotNull(checkpointTimer(fixture, running));
+            pressBack();
+            tap("Hoàn thành bước");
+            tap("Hoàn thành bước");
+            tap("Hoàn thành món");
+            visible("Món đã sẵn sàng!");
+            assertNoTimerAlarm(fixture);
+            assertNull(checkpointTimer(fixture, running));
+
+            tap("Xem lại công thức");
+            tap("Bắt đầu nấu");
+            tap("Hoàn thành bước");
+            tap("Hẹn giờ 5 phút");
+            tap("Bắt đầu");
+            CookingTimer canceled = currentTimer(activity, fixture);
+            pressBack();
+            pressBack();
+            tap("Kết thúc phiên nấu");
+            tap("Kết thúc");
+            visible("2 người");
+            assertNoTimerAlarm(fixture);
+            assertNull(checkpointTimer(fixture, canceled));
+        }
+    }
+
+    private static CookingTimer checkpointTimer(Fixture fixture, CookingTimer alarm) throws Exception {
+        String boot = CookingTimerNotifications.bootId(fixture.app);
+        assertNotNull(boot);
+        return fixture.graph.ioExecutor.submit(() -> CookingTimerAlarmReceiver.matchingTimer(
+                fixture.graph.cookingSessionStore.read(boot, alarm.deadlineElapsedMillis - 1),
+                boot, alarm.sessionId, alarm.stepId, alarm.deadlineElapsedMillis)).get(5, TimeUnit.SECONDS);
     }
 
     @Test public void backgroundAlarmPostsOnceAndOpensTheSameSession() throws Exception {
@@ -318,6 +369,21 @@ public final class CookingSessionUiTest {
             assertNoTimerAlarm(fixture);
             assertEquals(0, manager.getActiveNotifications().length);
         }
+    }
+
+    private static androidx.test.espresso.ViewAction clickByAccessibility() {
+        return new androidx.test.espresso.ViewAction() {
+            @Override public org.hamcrest.Matcher<android.view.View> getConstraints() {
+                return allOf(isDisplayed(), isEnabled(), isClickable());
+            }
+
+            @Override public String getDescription() { return "Activate visible button by accessibility"; }
+
+            @Override public void perform(androidx.test.espresso.UiController controller, android.view.View view) {
+                assertTrue(view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
+                controller.loopMainThreadUntilIdle();
+            }
+        };
     }
 
     private static void assertNoTimerAlarm(Fixture fixture) throws Exception {

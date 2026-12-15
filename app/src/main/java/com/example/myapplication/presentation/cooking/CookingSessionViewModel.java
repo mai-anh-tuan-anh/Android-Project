@@ -202,9 +202,9 @@ public final class CookingSessionViewModel extends ViewModel {
     }
 
     public void resetTimer() {
-        refreshTimers();
         CookingTimer timer = currentTimer();
         if (timer != null) {
+            timerCompletions.removeIf(completion -> completion.stepId.equals(timer.stepId));
             timers.put(timer.stepId, timer.reset());
             checkpoint(state.getValue().session);
         }

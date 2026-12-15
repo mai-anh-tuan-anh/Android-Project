@@ -96,6 +96,7 @@ public final class CatalogCandidateTest {
                 new PlannedRecipe(snapshot.recipes.get(EGG_SOUP), 2));
         List<ShoppingListItem> items = new ShoppingViewModel(null, repository, Runnable::run)
                 .calculateRecipeItems(plan, repository.readCatalog(), List.of(), 0L);
+        assertTrue(items.stream().noneMatch(item -> "Nước".equals(item.name)));
         assertEquals(1, items.stream().filter(item -> "Nước mắm".equals(item.name)).count());
         assertTrue(items.stream().anyMatch(item -> "Nước mắm".equals(item.name)
                 && "60".equals(item.amount) && "ML".equals(item.unitId)));
